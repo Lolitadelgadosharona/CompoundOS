@@ -234,8 +234,8 @@ button:disabled { cursor: wait; opacity: 0.65; }
 .site-more > div { background: var(--panel); border: 1px solid var(--line); border-radius: 0.6rem; box-shadow: 0 8px 24px rgb(23 33 27 / 12%); display: grid; padding: 0.4rem; position: absolute; right: 0; top: calc(100% + 0.4rem); }
 @media (max-width: 44rem) {
   .site-header nav { flex-wrap: wrap; justify-content: space-between; }
-  .site-links { flex: 1 0 100%; justify-content: space-between; order: 1; }
-  .site-header .site-links a { padding: 0.45rem 0.5rem; }
+  .site-links { flex: 1 0 100%; gap: 0; justify-content: space-between; min-width: 0; order: 1; }
+  .site-header .site-links a { font-size: 0.92rem; padding: 0.45rem; }
 }
 
 /* Overview */
