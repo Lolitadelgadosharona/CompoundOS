@@ -87,6 +87,19 @@ Sprint 001.1 uses Next.js 16.2.10 with TypeScript. See
 `docs/ADR/0001-frontend-framework-and-package-manager.md` for the accepted version
 and package-manager decision.
 
+### Start everything on this computer
+
+After the one-time setup below (`.venv`, `npm ci`, migrated database):
+
+```bash
+scripts/start-local.sh
+```
+
+It starts the API, the scheduled-job worker and the web app, then prints the
+address. It uses the `compoundos` database on `127.0.0.1:5432`, not a Docker
+one, and never migrates by itself. Everything listens on `127.0.0.1` only,
+because development mode has no login. Stop it with Ctrl+C.
+
 ### Backend
 
 1. Create a virtual environment: `python3 -m venv .venv`

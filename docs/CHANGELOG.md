@@ -20,6 +20,8 @@
   `python -m apps.cli worker`. No worker entry point existed before, so no
   schedule could run unattended.
 - Fix: refreshing twice with the same FX observation no longer fails.
+- `scripts/start-local.sh` starts the API, worker and web app together, on this
+  computer only.
 
 ## Cleanup — Remove fixture-backed Sprint 016–023 layer (2026-11-09)
 
