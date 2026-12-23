@@ -85,7 +85,7 @@ def test_preview_factories_never_construct_real_providers(monkeypatch):
     from types import SimpleNamespace
 
     from apps.api.services import launch_providers
-    from apps.api.services.ai_provider import DeepSeekProvider
+    from apps.api.services.ai_provider import ClaudeProvider
     from apps.api.services.preview_providers import committee_provider
 
     preview(monkeypatch)
@@ -94,7 +94,7 @@ def test_preview_factories_never_construct_real_providers(monkeypatch):
         raise AssertionError("External provider called in Preview")
 
     monkeypatch.setattr(launch_providers, "_configured_yahoo", forbidden)
-    monkeypatch.setattr(DeepSeekProvider, "__init__", forbidden)
+    monkeypatch.setattr(ClaudeProvider, "__init__", forbidden)
     for factory in [
         launch_providers.get_instrument_provider,
         launch_providers.get_market_provider,

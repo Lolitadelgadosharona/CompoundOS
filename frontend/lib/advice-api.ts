@@ -1,0 +1,59 @@
+export type Match = { symbol: string; name: string; exchange: string; type: string };
+export type ReviewItem = {
+  symbol: string;
+  verdict: "RECOMMEND" | "WATCH" | "REJECT";
+  role: "CORE" | "GROWTH" | "DEFENSIVE";
+  reasons: string[];
+  risks: string[];
+  change_mind: string;
+  confidence: "LOW" | "MEDIUM" | "HIGH";
+  sources: { url: string; title: string }[];
+};
+export type PlanReview = {
+  verdict: "AGREE" | "CAUTION" | "DISAGREE";
+  option: "A" | "B" | "NONE";
+  reasons: string[];
+  risks: string[];
+  confidence: "LOW" | "MEDIUM" | "HIGH";
+  sources: { url: string; title: string }[];
+  summary: string;
+};
+export type Facts = {
+  symbol: string;
+  name: string;
+  currency: string;
+  price: string;
+  price_as_of: string;
+  year_change_pct: string | null;
+  largest_fall_pct: string;
+};
+export type Kind = "RECOMMENDATIONS" | "INSTRUMENT" | "REBALANCE";
+type Attempt = { id: string; status: "RUNNING" | "DONE" | "FAILED"; error: string | null; created_at: string };
+export type Review = Attempt & {
+  sent: { candidates?: Facts[]; note?: string };
+  result: { reviews: ReviewItem[]; summary: string } | PlanReview;
+  model: string;
+  cost_usd: string;
+};
+export type ReviewView = { ready: boolean; latest: Attempt | null; review: Review | null; changed: boolean; old: boolean };
+
+export async function advice<T>(path: string, options: { body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+  const { body, signal } = options;
+  const response = await fetch(`/api/advice/${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok)
+    throw new Error(
+      response.status === 401
+        ? "Your sign-in has ended. Open /sign-in to sign in again."
+        : typeof result.detail === "string"
+          ? result.detail
+          : `Request failed (${response.status})`,
+    );
+  return result as T;
+}

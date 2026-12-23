@@ -41,7 +41,8 @@ from apps.api.services.provider_output_validator import (
 # ═══════════════════════════════════════════════════════════════════════════
 
 MAX_INPUT_TOKENS = 50_000
-MAX_OUTPUT_TOKENS = 8_000
+# Includes Claude's thinking.
+MAX_OUTPUT_TOKENS = 16_000
 MAX_COST_USD = Decimal("1.00")
 
 
@@ -113,25 +114,16 @@ def prompt_for(version):
 
 
 def provider_rates(provider):
+    """USD per million input and output tokens, at the highest price a call can have."""
     import os
 
-    if provider.provider_name != "deepseek":
-        if os.getenv("ENVIRONMENT") != "test":
-            raise ValueError("Unconfigured production provider")
-        return Decimal(0), Decimal(0)
-    try:
-        rates = tuple(
-            Decimal(os.environ[k])
-            for k in (
-                "COMPOUNDOS_DEEPSEEK_INPUT_USD_PER_MILLION",
-                "COMPOUNDOS_DEEPSEEK_OUTPUT_USD_PER_MILLION",
-            )
-        )
-        if any(not x.is_finite() or x <= 0 for x in rates):
-            raise ValueError
-        return rates
-    except (KeyError, ValueError, ArithmeticError) as exc:
-        raise ValueError("Provider cost configuration required before production call") from exc
+    from apps.api.services.claude_client import OTHER_RATES
+
+    if provider.provider_name == "claude":
+        return OTHER_RATES
+    if os.getenv("ENVIRONMENT") != "test":
+        raise ValueError("Unconfigured production provider")
+    return Decimal(0), Decimal(0)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -280,7 +272,7 @@ def run_committee(
     config = ProviderConfig(
         temperature=float(temperature),
         max_output_tokens=MAX_OUTPUT_TOKENS,
-        timeout_seconds=120,
+        timeout_seconds=240,
     )
 
     # Budget covers all possible attempts before the first network call.
@@ -298,7 +290,7 @@ def run_committee(
     if response.input_tokens < 0 or response.output_tokens < 0:
         _fail_session(session, committee_session, "Invalid usage")
         raise ValueError("Invalid provider token usage")
-    if provider.provider_name == "deepseek" and (
+    if provider.provider_name == "claude" and (
         not response.input_tokens or not response.output_tokens
     ):
         _fail_session(session, committee_session, "Missing usage")

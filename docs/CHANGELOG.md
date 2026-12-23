@@ -1,5 +1,31 @@
 # Changelog
 
+## Search, recommendations and Claude review (2026-12-23)
+
+- A search box on every page suggests stocks and funds while typing, in English,
+  by symbol or by Chinese name. Chinese names are looked up at Eastmoney, everything
+  else at Yahoo; only the typed text is sent. `/stock?symbol=` shows one year of prices.
+- "Ideas" now starts with recommended stocks and funds. The starting list is 21 index,
+  bond and gold funds, 12 large companies outside the US (`FUNDS` and `COMPANIES` in
+  `services/advice.py`) and up to 10 companies from the growth screen, which is renewed
+  when it is more than 30 days old. The list itself is not a recommendation.
+- Claude (`claude-opus-5-6`, with web search) reviews every candidate and gives a
+  verdict, reasons, risks and sources. Without a finished review nothing is called
+  recommended. Sources that the search did not return are removed, and a recommendation
+  without two reasons and a risk is lowered to "wait and watch".
+- Claude can also review a single stock or fund, and the rebalancing plan.
+- The AI committee now uses Claude instead of DeepSeek, and only a Claude report can
+  unlock approval. The DeepSeek adapter and its settings are removed.
+- Sent to Claude: candidates, prices, years to the goal and percentages. No amounts,
+  accounts or holdings, except that a rebalancing review sends shares in percent. That
+  one is refused while Fosun assets are included. The committee preview still shows
+  what the committee sends.
+- Reviews start only when the Owner asks, because each one costs money. What was sent,
+  the answer, the model and the estimated cost are kept in `claude_reviews`
+  (migration 0042) and cannot be changed afterwards.
+- If Claude declines a request, the API may answer it with another Claude model; the
+  page names the model that answered.
+
 ## Chinese and English interface (2026-12-23)
 
 - Every page can be shown in Chinese or English. The button at the top right switches

@@ -221,11 +221,12 @@ external LLM provider.
 
 ```bash
 # macOS Keychain (preferred)
-security add-generic-password -s compoundos-deepseek -a compoundos -w "sk-..."
+# Asks for the key without showing it or saving it in the shell history
+security add-generic-password -U -s compoundos-anthropic -a compoundos -w
 
 # Or environment variable (requires explicit opt-in)
 export COMPOUNDOS_ALLOW_ENV_CREDENTIALS=1
-export COMPOUNDOS_DEEPSEEK_API_KEY="sk-..."
+export COMPOUNDOS_ANTHROPIC_API_KEY="sk-ant-..."
 ```
 
 ### Frontend

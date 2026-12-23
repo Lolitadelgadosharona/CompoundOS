@@ -30,7 +30,7 @@ WORKER_HEARTBEAT_MINUTES = 5
 WORKER_STALE_MINUTES = 15
 RESTORE_FRESH_DAYS = 30
 GUARDIAN_STALE_HOURS = 48
-EXPECTED_MIGRATION_HEAD = "0041_growth_screens"
+EXPECTED_MIGRATION_HEAD = "0042_claude_reviews"
 
 
 @dataclass
@@ -203,13 +203,13 @@ def check_guardian(session: Session, now: datetime) -> ComponentHealth:
 
 def check_credential(now: datetime) -> ComponentHealth:
     try:
-        from apps.api.services.credential_manager import credential_available
-        available = credential_available("deepseek")
+        from apps.api.services import claude_client
+        available = claude_client.ready()
         if available:
             return ComponentHealth("credential", HEALTHY,
-                                   "Keychain available", now)
+                                   "Claude connected", now)
         return ComponentHealth("credential", DEGRADED,
-                               "Credential not found", now)
+                               "Claude not connected", now)
     except Exception as e:
         return ComponentHealth("credential", UNKNOWN, _safe(str(e)), now)
 

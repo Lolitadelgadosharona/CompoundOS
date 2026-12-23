@@ -176,10 +176,12 @@ class YahooPublicProvider:
                 raise InstrumentUnavailable("QUOTE_IDENTITY_MISMATCH: provider symbol")
             splits = (result.get("events") or {}).get("splits") or {}
             return {
+                "name": meta.get("longName") or meta.get("shortName"),
                 "currency": meta["currency"],
                 "price": Decimal(str(meta["regularMarketPrice"])),
                 "as_of": datetime.fromtimestamp(meta["regularMarketTime"], timezone.utc),
                 "first": datetime.fromtimestamp(result["timestamp"][0], timezone.utc),
+                "times": result["timestamp"],
                 "closes": result["indicators"]["adjclose"][0]["adjclose"],
                 "splits": [
                     datetime.fromtimestamp(s["date"], timezone.utc) for s in splits.values()

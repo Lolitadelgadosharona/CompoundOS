@@ -770,3 +770,7 @@ MC/optimizer后置。DeepSeek与生产market使用/留存授权未确认，不�
   HTTPS, sign-in, encrypted backups and email alerts.
 - 2026-12-23: Owner decided to run CompoundOS only on their own computer. The server
   setup is kept but not in use; do not deploy it unless the Owner asks again.
+- 2026-12-23: Owner asked for instrument search and recommendations of specific stocks
+  and funds with written reasons, and decided that every recommendation and decision
+  must be reviewed by Claude. Claude replaces DeepSeek. The Owner still decides, no
+  order capability exists, and Fosun data is still never given to AI providers.

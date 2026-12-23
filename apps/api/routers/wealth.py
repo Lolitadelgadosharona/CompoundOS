@@ -18,6 +18,7 @@ from apps.api.services.overview import overview
 from apps.api.services.rebalance import exploration_limit, rebalance
 
 router = APIRouter(prefix="/api/wealth", tags=["wealth-goals"])
+RULES = growth_screen.DEFAULTS
 
 
 class GoalRequest(BaseModel):
@@ -40,12 +41,10 @@ class FlowRequest(BaseModel):
 
 
 class ScreenRequest(BaseModel):
-    """Defaults are a starting point the Owner can change, not an investment rule."""
-
     model_config = ConfigDict(extra="forbid")
-    min_revenue_musd: Decimal = Field(default=Decimal(500), ge=10, le=1_000_000)
-    min_annual_growth_pct: Decimal = Field(default=Decimal(15), ge=0, le=500)
-    min_quarter_growth_pct: Decimal = Field(default=Decimal(10), ge=0, le=500)
+    min_revenue_musd: Decimal = Field(default=RULES["min_revenue_musd"], ge=10, le=1_000_000)
+    min_annual_growth_pct: Decimal = Field(default=RULES["min_annual_growth_pct"], ge=0, le=500)
+    min_quarter_growth_pct: Decimal = Field(default=RULES["min_quarter_growth_pct"], ge=0, le=500)
     require_profit: bool = True
 
 

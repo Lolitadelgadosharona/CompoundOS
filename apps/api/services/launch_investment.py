@@ -1002,7 +1002,7 @@ def guard_candidate_confirmation(session, hid, did, pid, draft):
     if (
         cs.report
         and os.getenv("ENVIRONMENT", "").lower() != "test"
-        and cs.report.provider != "deepseek"
+        and cs.report.provider != "claude"
     ):
         raise RecommendationUnavailable(
             "Simulated or unconfigured Committee provider cannot authorize a plan"
@@ -1201,7 +1201,7 @@ def require_research_committee(session, run_id):
             or report.schema_version != "hardening-1"
             or report.report_content.get("recommended_direction")
             not in {"aligned_with_policy", "conditionally_aligned"}
-            or (os.getenv("ENVIRONMENT") != "test" and report.provider != "deepseek")
+            or (os.getenv("ENVIRONMENT") != "test" and report.provider != "claude")
         ):
             continue
         try:

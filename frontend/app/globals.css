@@ -293,3 +293,45 @@ button:disabled { cursor: wait; opacity: 0.65; }
 .workspace button { margin: 0 0.5rem 0.8rem 0; vertical-align: bottom; }
 .workspace fieldset { border: 1px solid var(--line); border-radius: 0.6rem; margin: 0 0 1rem; padding: 0.8rem 1rem; }
 .workspace legend { font-weight: 700; padding: 0 0.3rem; }
+/* Search as you type */
+.search { flex: 0 1 15rem; min-width: 0; position: relative; }
+.search input { background: var(--paper); border: 1px solid var(--line); border-radius: 0.45rem; font: inherit; padding: 0.45rem 0.7rem; width: 100%; }
+.search-list { background: var(--panel); border: 1px solid var(--line); border-radius: 0.6rem; box-shadow: 0 8px 24px rgb(23 33 27 / 12%); left: 0; max-width: calc(100vw - 2.5rem); position: absolute; top: calc(100% + 0.4rem); width: 24rem; z-index: 20; }
+.search-list ul { list-style: none; margin: 0; padding: 0.4rem; }
+.search-list li { border-radius: 0.45rem; cursor: pointer; padding: 0.5rem 0.7rem; }
+.search-list li[aria-selected="true"] { background: var(--accent-soft); }
+.search-list small { color: var(--muted); display: block; }
+.search-list p { margin: 0; padding: 0.8rem 1.1rem; }
+.site-header .search + .site-more { margin-left: 0; }
+.site-header .search { margin-left: auto; }
+@media (max-width: 44rem) {
+  .site-header .search { flex: 1 0 100%; margin: 0.3rem 0 0; order: 2; }
+  .site-header .search + .site-more { margin-left: auto; }
+  .site-header .search-list { max-width: none; width: 100%; }
+}
+/* Claude's reviews */
+.review-cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); margin: 1rem 0; }
+.review-card { border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 0.6rem; margin-bottom: 1rem; padding: 1rem 1.25rem; }
+.review-cards .review-card { margin: 0; }
+.review-recommend, .review-agree { border-left-color: var(--accent); }
+.review-caution, .review-disagree { border-left-color: var(--warning); }
+.review-card h3 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+.review-card h3 a { color: var(--accent); }
+.review-card h4 { font-size: 0.95rem; margin: 0.9rem 0 0.3rem; }
+.review-card ul { margin: 0; padding-left: 1.2rem; }
+.review-card li { line-height: 1.55; margin-bottom: 0.25rem; }
+.review-tags { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; }
+.review-meta a { color: var(--accent); }
+.review-meta { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+.review-unreviewed { color: var(--warning); }
+.goal-table td.review-text { text-align: left; white-space: normal; }
+.claude-review code { background: var(--paper); border: 1px solid var(--line); border-radius: 0.45rem; display: block; overflow-x: auto; padding: 0.6rem; }
+.stock-facts { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); margin: 0 0 1rem; }
+.stock-facts dt { color: var(--muted); font-size: 0.9rem; }
+.stock-facts dd { font-size: 1.3rem; font-weight: 700; margin: 0; }
+.price-chart { margin: 0; }
+.price-chart svg { display: block; height: auto; touch-action: pan-y; width: 100%; }
+.price-chart polyline { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.price-chart line { stroke: var(--line); }
+.price-chart circle { fill: var(--accent); }
+.price-chart .review-meta { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; }

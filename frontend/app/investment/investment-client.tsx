@@ -2,6 +2,8 @@
 import { locale } from "../../lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 
+import InstrumentSearch from "../../components/instrument-search";
+
 type Instrument = {
   asset_id?: string;
   symbol: string;
@@ -124,8 +126,6 @@ export default function InvestmentClient({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const [key, setKey] = useState(""),
-    [query, setQuery] = useState(""),
-    [matches, setMatches] = useState<Instrument[]>([]),
     [selected, setSelected] = useState<Target[]>([]);
   const [monthly, setMonthly] = useState("10000"),
     [monthlyCurrency, setMonthlyCurrency] = useState("CNY"),
@@ -277,50 +277,22 @@ export default function InvestmentClient({
       </section>
       <section>
         <h2>Instrument search</h2>
-        <label>
-          Symbol, company or ETF description{" "}
-          <input value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <button
-          disabled={busy || !query}
-          onClick={() =>
-            void act(async () =>
-              setMatches(
-                (
-                  await api<{ candidates: Instrument[] }>(
-                    `investment/instruments?q=${encodeURIComponent(query)}`,
-                  )
-                ).candidates,
-              ),
-            )
+        <InstrumentSearch
+          label="Search stocks and funds"
+          onPick={(m) =>
+            void act(async () => {
+              const a = await api<Target>("investment/instruments", "POST", {
+                provider_id: m.symbol,
+              });
+              setSelected((old) =>
+                old.some((t) => t.asset_id === a.asset_id)
+                  ? old
+                  : [...old, { ...a, weight: "" }],
+              );
+              setMessage(`${a.symbol} added below.`);
+            })
           }
-        >
-          Search
-        </button>
-        {matches.map((i) => (
-          <p key={i.provider_id}>
-            {i.symbol} · {i.name} · {i.exchange} · {i.currency}{" "}
-            <button
-              disabled={busy}
-              onClick={() =>
-                void act(async () => {
-                  const a = await api<Target>(
-                    "investment/instruments",
-                    "POST",
-                    { provider_id: i.provider_id },
-                  );
-                  setSelected((old) =>
-                    old.some((t) => t.asset_id === a.asset_id)
-                      ? old
-                      : [...old, { ...a, weight: "" }],
-                  );
-                })
-              }
-            >
-              Select instrument
-            </button>
-          </p>
-        ))}
+        />
       </section>
       <section>
         <h2>Accounts, holdings and cash</h2>
@@ -682,8 +654,8 @@ export default function InvestmentClient({
           <h2>Committee privacy preview</h2>
           <p>
             {process.env.NEXT_PUBLIC_COMPOUNDOS_PREVIEW_MODE === "true"
-              ? "SIMULATED COMMITTEE — NOT REAL AI ANALYSIS. Demo evidence is processed locally; nothing is sent to DeepSeek or another external AI provider."
-              : "The configured DeepSeek provider will receive this candidate’s portfolio value, holdings, targets, contribution, observed prices/FX and Policy/Guardian evaluations. No account credentials are included."}
+              ? "SIMULATED COMMITTEE — NOT REAL AI ANALYSIS. Demo evidence is processed locally; nothing is sent to Claude or another external AI provider."
+              : "Claude will receive this candidate’s portfolio value, holdings, targets, contribution, observed prices/FX and Policy/Guardian evaluations. No account credentials are included."}
           </p>
           <p>Evidence hash: {preview.content_hash}</p>
           <label>
@@ -692,7 +664,7 @@ export default function InvestmentClient({
               checked={consent}
               onChange={(e) => setConsent(e.target.checked)}
             />
-            {process.env.NEXT_PUBLIC_COMPOUNDOS_PREVIEW_MODE === "true" ? "I confirm local simulated analysis of DEMO evidence." : "I confirm disclosure of this evidence to the configured provider."}
+            {process.env.NEXT_PUBLIC_COMPOUNDOS_PREVIEW_MODE === "true" ? "I confirm local simulated analysis of DEMO evidence." : "I confirm disclosure of this evidence to Claude."}
           </label>
           <button
             disabled={busy || !consent}

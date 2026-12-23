@@ -14,11 +14,13 @@ const SAME = new Set(
   ("CompoundOS UTC USD CNY CORE VTI QQQ VXUS SGOV GET POST PUT PATCH DELETE STOCK DEPOSIT WITHDRAWAL BEHIND NFKC " +
     "X-API-Key Content-Type Input AbortError DecisionApiError AutomationApiError AutomationNetworkError " +
     "CommitteeApiError CommitteeNetworkError GuardianApiError GuardianNetworkError HealthError PolicyApiError " +
-    "PolicyNetworkError PortfolioApiError PortfolioNetworkError COMPLETE INCOMPLETE IN_RANGE English").split(" "),
+    "PolicyNetworkError PortfolioApiError PortfolioNetworkError COMPLETE INCOMPLETE IN_RANGE English " +
+    "RECOMMENDATIONS INSTRUMENT REBALANCE RECOMMEND RUNNING FAILED Escape Enter ArrowDown ArrowUp").split(" "),
 );
 const pages = () =>
   [...readdirSync(join(ROOT, "app"), { recursive: true }).map((f) => `app/${f}`),
     "components/site-navigation.tsx", "components/language.tsx",
+    "components/instrument-search.tsx", "components/claude-review.tsx",
     ...readdirSync(join(ROOT, "lib")).map((f) => `lib/${f}`)]
     // The owner preview is English only.
     .filter((f) => /\.tsx?$/.test(f) && !/test|governance|owner-|wealth-scenario/.test(f));
@@ -33,7 +35,7 @@ it("has Chinese for all text on the pages", () => {
   const missing: string[] = [];
   for (const file of pages())
     for (const text of extract(file, readFileSync(join(ROOT, file), "utf8")))
-      if (!SAME.has(text) && !/^(use client|1px |CompoundOS · Sprint)|path=\//.test(text) && !/[\u4e00-\u9fff]/.test(t(text)))
+      if (!SAME.has(text) && !/^(use client|1px |CompoundOS · Sprint)|path=\/|^security add-generic/.test(text) && !/[\u4e00-\u9fff]/.test(t(text)))
         missing.push(`${file}: ${text}`);
   expect(missing).toEqual([]);
 });
@@ -90,4 +92,10 @@ it("translates what is shown but not what is stored or typed", () => {
   rerender(view(2));
   expect(container.textContent).toContain("第 2 版已发布。");
   expect(container.querySelector("i")).toBe(kept);
+});
+
+it("translates a label inside another one", () => {
+  setLanguage("zh");
+  expect(t("Open: Add accounts, cash and holdings")).toBe("打开：添加账户、现金和持仓");
+  expect(t("3 holdings")).toBe("3 项持仓");
 });

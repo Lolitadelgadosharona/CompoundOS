@@ -431,7 +431,9 @@ Deterministic extraction from CompoundOS entities (Slice A, used by Slice B):
 
 ### Provider Architecture
 
-Provider-neutral `AIModelProvider` interface.  V1 implements DeepSeek adapter only.
+`AIModelProvider` interface with one real adapter, Claude (`services/claude_client.py`).
+Recommendation, instrument and rebalancing reviews use the same client
+(`services/advice.py`) and are stored in `claude_reviews`.
 Credential flow: macOS Keychain → explicit env fallback (COMPOUNDOS_ALLOW_ENV_CREDENTIALS=1) → fail.
 No plaintext config files.  FakeProvider for deterministic testing — no live LLM calls in CI.
 

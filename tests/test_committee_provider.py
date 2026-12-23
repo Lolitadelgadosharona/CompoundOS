@@ -15,7 +15,7 @@ from apps.api.models import (
     CommitteeSession,
 )
 from apps.api.services.ai_provider import (
-    DeepSeekProvider,
+    ClaudeProvider,
     FakeProvider,
     ProviderError,
     ProviderResponse,
@@ -126,9 +126,9 @@ class TestFakeProvider:
         assert FakeProvider().provider_name == "fake"
 
 
-class TestDeepSeekProvider:
+class TestClaudeProvider:
     def test_provider_name(self) -> None:
-        assert DeepSeekProvider(api_key="test-key").provider_name == "deepseek"
+        assert ClaudeProvider().provider_name == "claude"
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -141,39 +141,39 @@ class TestCredentialManager:
         with patch.dict(
             "os.environ",
             {
-                "COMPOUNDOS_DEEPSEEK_API_KEY": "test-key",
+                "COMPOUNDOS_ANTHROPIC_API_KEY": "test-key",
             },
             clear=True,
         ):
             with pytest.raises(CredentialError):
-                get_api_key("deepseek")
+                get_api_key("anthropic")
 
     def test_env_fallback_explicitly_enabled(self) -> None:
         with patch.dict(
             "os.environ",
             {
                 "COMPOUNDOS_ALLOW_ENV_CREDENTIALS": "1",
-                "COMPOUNDOS_DEEPSEEK_API_KEY": "test-key",
+                "COMPOUNDOS_ANTHROPIC_API_KEY": "test-key",
             },
             clear=True,
         ):
-            assert get_api_key("deepseek") == "test-key"
+            assert get_api_key("anthropic") == "test-key"
 
     def test_credential_available(self) -> None:
         with patch.dict(
             "os.environ",
             {
                 "COMPOUNDOS_ALLOW_ENV_CREDENTIALS": "1",
-                "COMPOUNDOS_DEEPSEEK_API_KEY": "test-key",
+                "COMPOUNDOS_ANTHROPIC_API_KEY": "test-key",
             },
             clear=True,
         ):
-            assert credential_available("deepseek") is True
+            assert credential_available("anthropic") is True
 
     def test_missing_raises(self) -> None:
         with patch.dict("os.environ", {}, clear=True):
             with pytest.raises(CredentialError):
-                get_api_key("deepseek")
+                get_api_key("anthropic")
 
 
 # ═══════════════════════════════════════════════════════════════════════════

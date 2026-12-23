@@ -157,6 +157,6 @@ def committee_provider(cs):
         from apps.api.services.committee_evidence_registry import evidence_registry
 
         return PreviewCommittee(evidence_registry(cs))
-    from apps.api.services.ai_provider import DeepSeekProvider
+    from apps.api.services.ai_provider import ClaudeProvider
 
-    return DeepSeekProvider()
+    return ClaudeProvider()

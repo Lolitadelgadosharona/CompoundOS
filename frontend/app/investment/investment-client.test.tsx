@@ -72,42 +72,29 @@ describe("Investment launch workspace", () => {
       ).disabled,
     ).toBe(true);
   });
-  it("displays search candidates and requires explicit selection", async () => {
+  it("adds a target only after a search match is picked", async () => {
     const user = userEvent.setup();
     const calls = mockAPI();
     calls.mockImplementation(async (url) =>
       Response.json(
-        String(url).includes("instruments?")
-          ? {
-              candidates: [
-                {
-                  symbol: "BRK.B",
-                  name: "Synthetic class B",
-                  exchange: "TEST",
-                  currency: "USD",
-                  provider_id: "BRK-B",
-                  asset_type: "STOCK",
-                },
-              ],
-            }
-          : String(url).endsWith("version")
-            ? {}
-            : snapshot,
+        String(url).includes("advice/search")
+          ? { matches: [{ symbol: "BRK-B", name: "Synthetic class B", exchange: "TEST", type: "STOCK" }] }
+          : String(url).endsWith("investment/instruments")
+            ? { asset_id: "b", symbol: "BRK.B", name: "Synthetic class B", exchange: "TEST", currency: "USD" }
+            : String(url).endsWith("version")
+              ? {}
+              : snapshot,
       ),
     );
     render(<InvestmentClient />);
-    await user.type(
-      screen.getByRole("textbox", { name: /Symbol, company/ }),
-      "BRK.B",
-    );
-    await user.click(screen.getByRole("button", { name: "Search" }));
-    await screen.findByText(/Synthetic class B/);
-    expect(
-      screen.getByRole("button", { name: "Select instrument" }),
-    ).toBeTruthy();
-    expect(calls.mock.calls.some(([u]) => String(u).includes("q=BRK.B"))).toBe(
-      true,
-    );
+    await user.type(screen.getByRole("combobox", { name: "Search stocks and funds" }), "BRK.B");
+    const match = await screen.findByRole("option", { name: /Synthetic class B/ });
+    const picked = () => calls.mock.calls.filter(([u]) => String(u).endsWith("investment/instruments"));
+    expect(picked()).toHaveLength(0);
+    await user.click(match);
+    await screen.findByText("BRK.B added below.");
+    const [, sent] = picked()[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(sent.body))).toEqual({ provider_id: "BRK-B" });
   });
   it("does not enable approval before Committee validation", async () => {
     mockAPI({

@@ -25,6 +25,20 @@ SEC = "https://data.sec.gov"
 REVENUE = ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax")
 EXCHANGES = {"Nasdaq", "NYSE"}
 LIMIT, LOOKUPS, WORKERS = 20, 80, 5
+# A starting point the Owner can change, not an investment rule.
+DEFAULTS = {
+    "min_revenue_musd": D(500),
+    "min_annual_growth_pct": D(15),
+    "min_quarter_growth_pct": D(10),
+    "require_profit": True,
+}
+
+
+def rules(saved=None):
+    """Rules of an earlier screen as numbers, or the defaults."""
+    return {
+        k: v if isinstance(v, bool) else D(str(v)) for k, v in {**DEFAULTS, **(saved or {})}.items()
+    }
 
 
 class ScreenUnavailable(ValueError):
@@ -136,22 +150,29 @@ def select(frames, year, quarter, criteria):
     return passed, len(ciks)
 
 
+def year_facts(history, closes):
+    """Price change over a full year, and the largest fall from a peak."""
+    peak, fall = closes[0], D(0)
+    for c in closes:
+        peak = max(peak, c)
+        fall = max(fall, (1 - c / peak) * 100)
+    return {
+        "year_change_pct": (closes[-1] / closes[0] - 1) * 100
+        if history["first"] <= history["as_of"] - timedelta(days=350)
+        else None,
+        "largest_fall_pct": fall,
+    }
+
+
 def price_facts(history, row):
     """One-year price change, largest fall and a rough price-to-sales ratio."""
     closes = [D(str(c)) for c in history["closes"] if c]
     if len(closes) < 2 or history["currency"] != "USD":
         return {}
-    peak, fall = closes[0], D(0)
-    for c in closes:
-        peak = max(peak, c)
-        fall = max(fall, (1 - c / peak) * 100)
     facts = {
         "price": history["price"],
         "price_as_of": history["as_of"],
-        "year_change_pct": (closes[-1] / closes[0] - 1) * 100
-        if history["first"] <= history["as_of"] - timedelta(days=350)
-        else None,
-        "largest_fall_pct": fall,
+        **year_facts(history, closes),
     }
     shares = row["shares"]
     # A split after the filing would make the share count wrong, so no ratio is shown.

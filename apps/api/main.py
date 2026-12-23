@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from apps.api.mutation_gate import mutation_gate
+from apps.api.routers.advice import router as advice_router
 from apps.api.routers.auth import router as auth_router
 from apps.api.routers.automation import router as automation_router
 from apps.api.routers.backup import router as backup_router
@@ -199,6 +200,7 @@ app.include_router(portfolio_reality_router)
 app.include_router(prompts_router)
 app.include_router(setup_router)
 app.include_router(wealth_router)
+app.include_router(advice_router)
 app.include_router(auth_router)
 app.include_router(observability_router)
 
@@ -256,6 +258,7 @@ async def preview_boundary(request: Request, call_next):
             )
         safe_api = (
             "/api/investment/",
+            "/api/advice/search",
             "/api/portfolio",
             "/api/household",
             "/api/policies",

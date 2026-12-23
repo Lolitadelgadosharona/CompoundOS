@@ -336,7 +336,7 @@ export default function OwnerInvestmentPlan() {
             <h3>Local simulated review</h3>
             <p>
               Your DEMO portfolio, plan and safeguards are processed locally.
-              Nothing is sent to DeepSeek or an external AI provider.
+              Nothing is sent to Claude or an external AI provider.
             </p>
             <label>
               <input

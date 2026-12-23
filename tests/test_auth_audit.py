@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 pytestmark = pytest.mark.postgres
 
-HEAD_REVISION = "0041_growth_screens"
+HEAD_REVISION = "0042_claude_reviews"
 
 
 def _hash_key(api_key):

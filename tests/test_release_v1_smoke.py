@@ -3,7 +3,6 @@
 
 import json
 from decimal import Decimal as D
-from io import BytesIO
 from uuid import UUID
 
 import pytest
@@ -11,7 +10,7 @@ from sqlalchemy import text
 
 from apps.api.models import CommitteeSession
 from apps.api.services import launch_investment as svc
-from apps.api.services.ai_provider import DeepSeekProvider, FakeProvider, ProviderConfig
+from apps.api.services.ai_provider import FakeProvider
 from apps.api.services.committee_evidence_registry import evidence_registry
 from apps.api.services.committee_orchestration import run_committee
 from apps.api.services.instrument_resolver import canonical_asset, resolve_query
@@ -21,32 +20,6 @@ from tests.test_hardening_owner_scenario import (
 )
 from tests.test_launch_v1 import provider as provider
 from tests.test_launch_v1 import setup as setup
-
-
-def test_supported_deepseek_model_config_and_nonthinking_payload(monkeypatch):
-    monkeypatch.setenv("COMPOUNDOS_DEEPSEEK_MODEL", "deepseek-v4-pro")
-    captured = {}
-
-    def request(req, timeout):
-        captured.update(json.loads(req.data))
-        return BytesIO(
-            json.dumps(
-                {
-                    "choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}],
-                    "usage": {"prompt_tokens": 1, "completion_tokens": 1},
-                    "model": "verified-response-model-test-only",
-                }
-            ).encode()
-        )
-
-    monkeypatch.setattr("urllib.request.urlopen", request)
-    response = DeepSeekProvider(api_key="synthetic-test-only").call("JSON only", "JSON evidence")
-    assert captured["model"] == "deepseek-v4-pro"
-    assert captured["thinking"] == {"type": "disabled"}
-    assert captured["response_format"] == {"type": "json_object"}
-    assert response.model == "verified-response-model-test-only"
-    monkeypatch.delenv("COMPOUNDOS_DEEPSEEK_MODEL")
-    assert ProviderConfig().model == "deepseek-flash"
 
 
 @pytest.mark.postgres

@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
+import InstrumentSearch from "./instrument-search";
 import { LanguageSwitch } from "./language";
 
 const MAIN = [
@@ -24,6 +25,7 @@ const MORE = [
 
 export default function SiteNavigation() {
   const path = usePathname() ?? "/";
+  const router = useRouter();
   if (path === "/sign-in") return null;
   const here = (href: string) =>
     path === href || (href !== "/" && path.startsWith(`${href}/`));
@@ -39,6 +41,12 @@ export default function SiteNavigation() {
           CompoundOS
         </Link>
         <div className="site-links">{MAIN.map(link)}</div>
+        <InstrumentSearch
+          label="Search stocks and funds"
+          onPick={(m) =>
+            router.push(`/stock?symbol=${encodeURIComponent(m.symbol)}`)
+          }
+        />
         {/* A new page closes the menu. */}
         <details key={path} className="site-more">
           <summary aria-current={MORE.some(([, h]) => here(h)) || undefined}>

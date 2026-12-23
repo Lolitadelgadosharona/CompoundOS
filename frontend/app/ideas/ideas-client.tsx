@@ -3,6 +3,8 @@ import { locale } from "../../lib/i18n";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
+import ClaudeReview from "../../components/claude-review";
+
 export type Rebalance = {
   as_of: string;
   base_currency: string;
@@ -204,6 +206,12 @@ function RebalancePanel() {
               )}
             </ul>
           )}
+          <h3>Claude&apos;s review of this plan</h3>
+          <ClaudeReview
+            key={data.band_points}
+            kind="REBALANCE"
+            subject={data.band_points}
+          />
         </>
       )}
     </section>
@@ -247,7 +255,8 @@ function GrowthPanel() {
       <p>
         Finds companies whose sales grew quickly in each of the last two years
         and in the latest quarter. This is a list to research, not advice to
-        buy. Fast past growth often does not continue, and these shares can fall
+        buy; only stocks and funds that Claude has reviewed are recommended, at the
+        top of this page. Fast past growth often does not continue, and these shares can fall
         by half or more.
       </p>
       {data && (
@@ -344,7 +353,11 @@ function GrowthPanel() {
                         >
                           {r.symbol}
                         </a>{" "}
-                        {r.name}
+                        <Link
+                          href={`/stock?symbol=${encodeURIComponent(r.symbol)}`}
+                        >
+                          {r.name}
+                        </Link>
                         <br />
                         <small>{r.industry}</small>
                       </td>
@@ -393,11 +406,21 @@ function GrowthPanel() {
 export default function IdeasClient() {
   return (
     <main className="shell goals">
-      <h1>Rebalancing and growth ideas</h1>
+      <h1>Recommendations and rebalancing</h1>
       <p>
-        Calculations from your own targets and public filings. CompoundOS places
-        no orders.
+        CompoundOS finds candidates and calculates; Claude reviews them. You
+        decide, and CompoundOS places no orders.
       </p>
+      <section className="panel">
+        <h2>Recommended stocks and funds</h2>
+        <p>
+          The candidates are index funds for the US, Hong Kong, mainland China
+          and other markets, bonds and gold, large companies outside the US, and
+          US companies from your growth screen. Claude checks each one and gives
+          its reasons. It can be wrong, and any of them can lose money.
+        </p>
+        <ClaudeReview kind="RECOMMENDATIONS" />
+      </section>
       <RebalancePanel />
       <GrowthPanel />
     </main>
