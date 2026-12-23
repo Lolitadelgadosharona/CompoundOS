@@ -78,7 +78,7 @@ export default function AlertsPanel({
           {accounts.map((a) => (
             <p key={a.id}>
               <label>
-                {a.name}{" "}
+                <span translate="no">{a.name}</span>{" "}
                 <select
                   value={a.purpose}
                   disabled={busy}

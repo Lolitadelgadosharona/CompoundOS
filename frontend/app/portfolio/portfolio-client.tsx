@@ -1,4 +1,5 @@
 "use client";
+import { locale, t } from "../../lib/i18n";
 
 import Link from "next/link";
 import {
@@ -286,13 +287,13 @@ function HoldingRow({
 function ReadonlyHoldingRow({ holding }: { holding: Holding }) {
   return (
     <tr>
-      <td>{holding.asset_name}</td>
+      <td translate="no">{holding.asset_name}</td>
       <td>{holding.asset_category}</td>
       <td>{formatDecimal(holding.quantity)}</td>
       <td>{formatDecimal(holding.unit_price)}</td>
       <td>{holding.valuation_date}</td>
       <td className="mono-cell">{formatDecimal(holding.total_value)}</td>
-      <td>{holding.notes || "—"}</td>
+      <td translate="no">{holding.notes || "—"}</td>
     </tr>
   );
 }
@@ -434,10 +435,10 @@ function SnapshotView({ snapshot }: { snapshot: PortfolioSnapshotDetail }) {
       </div>
       <p>
         Status: {snapshot.status}
-        {snapshot.confirmed_at && ` · Confirmed ${new Date(snapshot.confirmed_at).toLocaleString()}`}
+        {snapshot.confirmed_at && ` · Confirmed ${new Date(snapshot.confirmed_at).toLocaleString(locale())}`}
         {snapshot.holding_count !== null && ` · ${snapshot.holding_count} holdings`}
       </p>
-      {snapshot.notes && <p>{snapshot.notes}</p>}
+      {snapshot.notes && <p translate="no">{snapshot.notes}</p>}
       {snapshot.holdings.length > 0 ? (
         <table>
           <thead>
@@ -516,7 +517,7 @@ function ConfirmReview({
           <tbody>
             {draft.holdings.map((h) => (
               <tr key={h.id}>
-                <td>{h.asset_name}</td>
+                <td translate="no">{h.asset_name}</td>
                 <td>{h.asset_category}</td>
                 <td>{formatDecimal(h.quantity)}</td>
                 <td>{formatDecimal(h.unit_price)}</td>
@@ -659,7 +660,7 @@ function AuditPanel({
                 <tr key={e.id}>
                   <td className="mono-cell">{e.sequence_number}</td>
                   <td>{e.action}</td>
-                  <td>{new Date(e.occurred_at).toLocaleString()}</td>
+                  <td>{new Date(e.occurred_at).toLocaleString(locale())}</td>
                   <td>
                     {Object.keys(e.metadata).length > 0
                       ? JSON.stringify(e.metadata)
@@ -1031,7 +1032,7 @@ export function PortfolioClient() {
 
     if (!hasExistingSnapshot) {
       // Confirm discard of entire portfolio identity
-      if (!window.confirm("Discarding the draft will delete the entire portfolio. This cannot be undone. Continue?")) {
+      if (!window.confirm(t("Discarding the draft will delete the entire portfolio. This cannot be undone. Continue?"))) {
         return;
       }
     }

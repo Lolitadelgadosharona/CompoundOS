@@ -6,6 +6,8 @@ import { proxy } from "../../proxy";
 import { safeNext } from "./safe-next";
 import SignInClient from "./sign-in-client";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

@@ -1,4 +1,5 @@
 "use client";
+import { locale } from "../../lib/i18n";
 
 import { FormEvent, useEffect, useState } from "react";
 
@@ -154,7 +155,7 @@ function HouseholdSummary({ profile }: { profile: HouseholdProfile }) {
       {fields.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>
-          <dd>{value || "Not provided"}</dd>
+          <dd translate={value ? "no" : undefined}>{value || "Not provided"}</dd>
         </div>
       ))}
     </dl>
@@ -194,7 +195,7 @@ function AuditTimeline({ error, events, loading, onRetry }: AuditTimelineProps) 
                 <strong>
                   {event.action === "household.created" ? "Profile created" : "Profile updated"}
                 </strong>
-                <span>{new Date(event.occurred_at).toLocaleString()}</span>
+                <span>{new Date(event.occurred_at).toLocaleString(locale())}</span>
                 <span>Actor: {event.actor}</span>
                 <span>Fields: {event.metadata.changed_fields?.join(", ") ?? "None"}</span>
               </li>
@@ -341,7 +342,7 @@ export function HouseholdClient() {
             <div className="section-heading section-heading-row">
               <div>
                 <p className="eyebrow">Current profile</p>
-                <h2 id="summary-heading">{profile.household_name}</h2>
+                <h2 id="summary-heading" translate="no">{profile.household_name}</h2>
               </div>
               {!editing ? (
                 <button

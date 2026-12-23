@@ -1,4 +1,5 @@
 "use client";
+import { locale } from "../../lib/i18n";
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -375,7 +376,7 @@ function AuditTimeline({ events, onLoad }: { events: GuardianAuditEvent[]; onLoa
       {events.length > 0 && (
         <ul>
           {events.map(e => (
-            <li key={e.id}><strong>{e.action}</strong> — {new Date(e.occurred_at).toLocaleString()}</li>
+            <li key={e.id}><strong>{e.action}</strong> — {new Date(e.occurred_at).toLocaleString(locale())}</li>
           ))}
         </ul>
       )}

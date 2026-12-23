@@ -1,4 +1,5 @@
 "use client";
+import { locale } from "../../lib/i18n";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
@@ -76,7 +77,7 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   return result as T;
 }
 const amount = (v: string) =>
-  Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  Number(v).toLocaleString(locale(), { maximumFractionDigits: 0 });
 const trade = (v: string) => (Number(v) ? amount(v) : "–");
 const percent = (v: string | null | undefined) =>
   v == null ? "Unknown" : `${Number(v).toFixed(1)}%`;
@@ -312,7 +313,7 @@ function GrowthPanel() {
         <>
           <p>
             {screen.companies_passed} of {screen.companies_checked} companies
-            passed on {new Date(screen.created_at).toLocaleDateString("en-US")}.
+            passed on {new Date(screen.created_at).toLocaleDateString(locale())}.
             {screen.rows.length > 0 &&
               ` The first ${screen.rows.length} are shown, ordered by their slowest growth rate of the three.`}
           </p>

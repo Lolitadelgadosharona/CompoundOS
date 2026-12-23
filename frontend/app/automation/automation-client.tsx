@@ -1,4 +1,5 @@
 "use client";
+import { locale } from "../../lib/i18n";
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -38,7 +39,7 @@ const DEFAULT_TIME = "09:00:00";
 
 function fmtTime(iso: string | null): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString();
+  return new Date(iso).toLocaleString(locale());
 }
 
 function statusLabel(s: string): string {

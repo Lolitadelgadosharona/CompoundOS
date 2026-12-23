@@ -1,4 +1,5 @@
 "use client";
+import { locale } from "../lib/i18n";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { Progress } from "./goals/goals-client";
@@ -66,11 +67,11 @@ const load = async (): Promise<Data> => {
   return { overview, progress };
 };
 const money = (v: string | number) =>
-  Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
+  Number(v).toLocaleString(locale(), { maximumFractionDigits: 0 });
 const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${money(Math.abs(v))}`;
 const percent = (v: string) => `${Number(v).toFixed(1)}%`;
 const day = (v: string) =>
-  new Date(v.length === 10 ? `${v}T12:00:00` : v).toLocaleDateString("en-US", {
+  new Date(v.length === 10 ? `${v}T12:00:00` : v).toLocaleDateString(locale(), {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -141,7 +142,7 @@ function Mix({ data }: Readonly<{ data: Overview }>) {
               <li key={r.id}>
                 <div className="mix-name">
                   <strong>{r.symbol}</strong>
-                  {r.name && r.name !== r.symbol && <small>{r.name}</small>}
+                  {r.name && r.name !== r.symbol && <small translate="no">{r.name}</small>}
                 </div>
                 <div className="mix-bar" aria-hidden="true">
                   <span

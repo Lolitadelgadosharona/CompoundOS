@@ -1,4 +1,5 @@
 "use client";
+import { locale } from "../../lib/i18n";
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,7 +20,7 @@ const NOTE = "Health dashboard is read-only. No repair, restart, or restore acti
 
 function fmtTime(iso: string | null): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString();
+  return new Date(iso).toLocaleTimeString(locale());
 }
 
 export default function HealthClient() {

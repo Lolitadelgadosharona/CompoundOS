@@ -1,4 +1,5 @@
 "use client";
+import { locale } from "../../lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 import AlertsPanel, { type Alerts } from "./alerts-panel";
 import ValueChart, { type HistoryPoint } from "./value-chart";
@@ -108,7 +109,7 @@ const loadProgress = () =>
 const money = (v: string | null | undefined) =>
   v == null
     ? "Unknown"
-    : Number(v).toLocaleString("en-US", { maximumFractionDigits: 0 });
+    : Number(v).toLocaleString(locale(), { maximumFractionDigits: 0 });
 const percent = (v: string | null | undefined) =>
   v == null ? "Unknown" : `${Number(v).toFixed(1)}%`;
 const localNow = () => {
@@ -300,7 +301,7 @@ export default function GoalsClient() {
             {data.latest && (
               <p>
                 Last known value:{" "}
-                {new Date(data.latest.as_of).toLocaleString("en-US")}.
+                {new Date(data.latest.as_of).toLocaleString(locale())}.
                 {data.latest.status === "COST_ESTIMATE" &&
                   " Some holdings use purchase cost, not market price."}
                 {data.latest.status === "DEGRADED" &&
@@ -313,7 +314,7 @@ export default function GoalsClient() {
               <p>
                 Fosun:{" "}
                 {data.fosun.last_sync
-                  ? `${data.fosun.positions} holdings, last read ${new Date(data.fosun.last_sync).toLocaleString("en-US")}.`
+                  ? `${data.fosun.positions} holdings, last read ${new Date(data.fosun.last_sync).toLocaleString(locale())}.`
                   : "no successful read yet."}
                 {data.fosun.status === "SYNC_FAILED" &&
                   ` ! The latest read did not succeed (${data.fosun.error_code}); earlier data is kept.`}
@@ -534,7 +535,7 @@ export default function GoalsClient() {
                     {data.flows.map((f) => (
                       <tr key={f.id}>
                         <td>
-                          {new Date(f.occurred_at).toLocaleDateString("en-US")}
+                          {new Date(f.occurred_at).toLocaleDateString(locale())}
                         </td>
                         <td>
                           {f.direction === "DEPOSIT" ? "Added" : "Taken out"}
@@ -542,7 +543,7 @@ export default function GoalsClient() {
                         <td>
                           {money(f.amount)} {f.currency}
                         </td>
-                        <td>{f.note}</td>
+                        <td translate="no">{f.note}</td>
                         <td>
                           {!f.imported && (
                             <button

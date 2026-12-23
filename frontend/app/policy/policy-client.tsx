@@ -1,4 +1,5 @@
 "use client";
+import { locale } from "../../lib/i18n";
 
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -377,7 +378,7 @@ function PolicyTextReadOnly({ value }: { value: PolicyText }) {
       {POLICY_TEXT_FIELDS.map((field) => (
         <div key={field}>
           <dt>{FIELD_LABELS[field]}</dt>
-          <dd>{value[field] || "Not provided"}</dd>
+          <dd translate={value[field] ? "no" : undefined}>{value[field] || "Not provided"}</dd>
         </div>
       ))}
     </dl>
@@ -391,7 +392,7 @@ function AllocationReadOnly({ items }: { items: AllocationInput[] }) {
       <ul className="allocation-readonly">
         {items.map((item, index) => (
           <li key={`${item.asset_class_name}-${index}`}>
-            <span>{item.asset_class_name}</span>
+            <span translate="no">{item.asset_class_name}</span>
             <strong>{item.target_percentage}%</strong>
           </li>
         ))}
@@ -494,7 +495,7 @@ function VersionView({ version, heading = "Current Published Version" }: { versi
       <div className="section-heading">
         <p className="eyebrow">Immutable · {version.status === "published" ? "Published" : "Superseded"}</p>
         <h2 id={`version-${version.version_number}-heading`}>{heading} · Version {version.version_number}</h2>
-        <p className="hint">Published {new Date(version.published_at).toLocaleString()}</p>
+        <p className="hint">Published {new Date(version.published_at).toLocaleString(locale())}</p>
       </div>
       <p><strong>Published versions cannot be edited.</strong> Changes require a new Draft and publication.</p>
       <PolicyTextReadOnly value={version} />
@@ -559,7 +560,7 @@ function VersionHistory({
             <div>
               <strong>Version {item.version_number}</strong>
               <span>{item.status === "published" ? "Published" : "Superseded"}</span>
-              <span>{new Date(item.published_at).toLocaleString()}</span>
+              <span>{new Date(item.published_at).toLocaleString(locale())}</span>
             </div>
             <button onClick={() => void selectVersion(item.version_number)} type="button">View immutable detail</button>
           </li>
@@ -612,7 +613,7 @@ function AuditTimeline({
           {events.map((event) => (
             <li key={event.id}>
               <strong>{event.action}</strong>
-              <span>{new Date(event.occurred_at).toLocaleString()}</span>
+              <span>{new Date(event.occurred_at).toLocaleString(locale())}</span>
               <span>Actor: {event.actor}</span>
               <span>Sequence: {event.sequence_number}</span>
               {Object.entries(event.metadata).map(([key, value]) => (
@@ -631,7 +632,7 @@ function CurrentPublishedSummary({ draft, published }: { draft: PolicyDraft; pub
     <section className="panel" aria-labelledby="current-published-summary-heading">
       <p className="eyebrow">Current immutable record</p>
       <h2 id="current-published-summary-heading">Current Published Version · Version {published.version_number}</h2>
-      <p>Published {new Date(published.published_at).toLocaleString()} · Published versions cannot be edited.</p>
+      <p>Published {new Date(published.published_at).toLocaleString(locale())} · Published versions cannot be edited.</p>
       <p>{draft.source_version_id === published.id ? "This Draft started from current Published." : "This Draft started blank."}</p>
     </section>
   );

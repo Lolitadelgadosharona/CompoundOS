@@ -231,6 +231,7 @@ button:disabled { cursor: wait; opacity: 0.65; }
 .site-header .site-brand { background: none; color: var(--ink); font-size: 1.05rem; font-weight: 800; padding-left: 0; }
 .site-links { display: flex; gap: 0.25rem; }
 .site-more { margin-left: auto; position: relative; }
+.language-switch { background: none; border: 0; color: var(--muted); font-weight: 600; padding: 0.45rem 0.5rem; white-space: nowrap; }
 .site-more > div { background: var(--panel); border: 1px solid var(--line); border-radius: 0.6rem; box-shadow: 0 8px 24px rgb(23 33 27 / 12%); display: grid; padding: 0.4rem; position: absolute; right: 0; top: calc(100% + 0.4rem); }
 @media (max-width: 44rem) {
   .site-header nav { flex-wrap: wrap; justify-content: space-between; }

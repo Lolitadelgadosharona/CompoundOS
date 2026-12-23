@@ -1,5 +1,15 @@
 # Changelog
 
+## Chinese and English interface (2026-12-23)
+
+- Every page can be shown in Chinese or English. The button at the top right switches
+  and the choice is remembered in a cookie. Chinese is the default.
+- Text stays in English in the code. `frontend/lib/i18n/zh.json` holds the Chinese, and
+  a custom JSX runtime swaps it in while rendering. A test fails when page text has no
+  Chinese. Backend messages without Chinese are shown in English.
+- What the Owner types, fund and company names, and AI reports are not translated.
+  Mac and email alerts and the owner preview stay in English.
+
 ## Overview page and navigation (2026-12-23)
 
 - The start page now shows net worth, goal progress, gain, fall from the peak, cash,

@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { LanguageSwitch } from "./language";
+
 const MAIN = [
   ["Overview", "/"],
   ["Goal", "/goals"],
@@ -44,6 +46,7 @@ export default function SiteNavigation() {
           </summary>
           <div>{MORE.map(link)}</div>
         </details>
+        <LanguageSwitch />
       </nav>
     </header>
   );

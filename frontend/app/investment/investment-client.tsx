@@ -1,4 +1,5 @@
 "use client";
+import { locale } from "../../lib/i18n";
 import { useCallback, useEffect, useState } from "react";
 
 type Instrument = {
@@ -114,7 +115,7 @@ async function api<T>(
 const money = (v: string | null | undefined) =>
   v == null
     ? "Unavailable"
-    : Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
+    : Number(v).toLocaleString(locale(), { maximumFractionDigits: 2 });
 
 export default function InvestmentClient({
   signIn = false,
@@ -350,7 +351,7 @@ export default function InvestmentClient({
           <select value={account} onChange={(e) => setAccount(e.target.value)}>
             <option value="">Select account</option>
             {snapshot?.accounts.map((a) => (
-              <option key={a.id} value={a.id}>
+              <option key={a.id} value={a.id} translate="no">
                 {a.name}
               </option>
             ))}

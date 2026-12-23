@@ -6,7 +6,8 @@ import type { Progress } from "./goals/goals-client";
 import OverviewClient, { type Overview } from "./overview-client";
 
 let path = "/";
-vi.mock("next/navigation", () => ({ usePathname: () => path }));
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ usePathname: () => path, useRouter: () => ({ refresh }) }));
 
 const overview: Overview = {
   base_currency: "USD",
@@ -131,4 +132,11 @@ it("marks the current page and hides the menu on the sign-in page", () => {
   path = "/sign-in";
   rerender(<SiteNavigation />);
   expect(screen.queryByText("Overview")).toBeNull();
+});
+
+it("switches the language and remembers it", () => {
+  render(<SiteNavigation />);
+  screen.getByText("中文").click();
+  expect(document.cookie).toContain("compoundos_language=zh");
+  expect(refresh).toHaveBeenCalledOnce();
 });

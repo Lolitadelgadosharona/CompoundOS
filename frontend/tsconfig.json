@@ -16,6 +16,12 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "jsx": "react-jsx",
+    "jsxImportSource": "@i18n",
+    "paths": {
+      "@i18n/*": [
+        "./lib/i18n/*"
+      ]
+    },
     "incremental": true,
     "plugins": [
       {

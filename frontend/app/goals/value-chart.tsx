@@ -1,4 +1,5 @@
 "use client";
+import { locale } from "../../lib/i18n";
 import { useState } from "react";
 
 export type HistoryPoint = {
@@ -52,7 +53,7 @@ export default function ValueChart({
     })
     .join("");
   const shown = active === null ? known[known.length - 1] : known[active];
-  const compact = new Intl.NumberFormat("en-US", {
+  const compact = new Intl.NumberFormat(locale(), {
     notation: "compact",
     maximumSignificantDigits: 4,
   });
@@ -70,7 +71,7 @@ export default function ValueChart({
       <figcaption>
         {shown.date}:{" "}
         <strong>
-          {shown.value.toLocaleString("en-US", { maximumFractionDigits: 0 })}{" "}
+          {shown.value.toLocaleString(locale(), { maximumFractionDigits: 0 })}{" "}
           {currency}
         </strong>
       </figcaption>
@@ -127,7 +128,7 @@ export default function ValueChart({
                   <td>
                     {h.total_value === null
                       ? "Unknown"
-                      : Number(h.total_value).toLocaleString("en-US", {
+                      : Number(h.total_value).toLocaleString(locale(), {
                           maximumFractionDigits: 0,
                         })}
                   </td>

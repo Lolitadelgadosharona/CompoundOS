@@ -1,5 +1,6 @@
 /* eslint-disable  */
 "use client";
+import { locale } from "../../lib/i18n";
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -57,7 +58,7 @@ type View =
 
 function fmtTime(iso: string | null): string {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString();
+  return new Date(iso).toLocaleString(locale());
 }
 
 function statusLabel(s: string): string {
@@ -354,7 +355,7 @@ export default function CommitteeClient() {
           {sessions.map((s) => (
             <li key={s.id}>
               <button onClick={() => loadDetail(s.id)} aria-label={`Session ${s.title}`}>
-                {s.title} · {statusLabel(s.status)} · {fmtTime(s.created_at)}
+                <span translate="no">{s.title}</span> · {statusLabel(s.status)} · {fmtTime(s.created_at)}
               </button>
             </li>
           ))}
@@ -388,7 +389,7 @@ export default function CommitteeClient() {
   if (view === "detail" && detail) {
     return (
       <main className="shell" role="region" aria-label="Session detail">
-        <h1>{detail.title}</h1>
+        <h1 translate="no">{detail.title}</h1>
         <dl>
           <dt>Status</dt><dd>{statusLabel(detail.status)}</dd>
           <dt>Created</dt><dd>{fmtTime(detail.created_at)}</dd>

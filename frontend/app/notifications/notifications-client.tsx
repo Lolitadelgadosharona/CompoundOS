@@ -1,4 +1,5 @@
 "use client";
+import { locale } from "../../lib/i18n";
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -85,7 +86,7 @@ export default function NotificationsClient() {
           <li key={e.id}>
             <strong>{e.severity}</strong> · {e.source} · {e.title} · <em>{e.delivery_status}</em>
             {e.suppressed_reason && <> · <small>({e.suppressed_reason})</small></>}
-            {" · "}{new Date(e.occurred_at).toLocaleString()}
+            {" · "}{new Date(e.occurred_at).toLocaleString(locale())}
           </li>
         ))}</ul>
         <button onClick={load} aria-label="Refresh">Refresh</button>

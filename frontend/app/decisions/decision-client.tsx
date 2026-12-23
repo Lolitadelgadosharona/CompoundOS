@@ -1,4 +1,5 @@
 "use client";
+import { locale } from "../../lib/i18n";
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -106,12 +107,12 @@ function isFutureDate(dateString: string): boolean {
 
 function formatDate(dateString: string | null): string {
   if (!dateString) return "Not set";
-  return new Date(dateString + "T00:00:00").toLocaleDateString();
+  return new Date(dateString + "T00:00:00").toLocaleDateString(locale());
 }
 
 function formatDateTime(dateString: string | null): string {
   if (!dateString) return "—";
-  return new Date(dateString).toLocaleString();
+  return new Date(dateString).toLocaleString(locale());
 }
 
 /** Extract text fields from a DraftDetail into a flat record */
@@ -256,7 +257,7 @@ function DecisionListPanel({
           {decisions.map((d) => (
             <li key={d.id}>
               <div>
-                <strong>{d.title || "Untitled Decision"}</strong>
+                <strong translate={d.title ? "no" : undefined}>{d.title || "Untitled Decision"}</strong>
                 <span>
                   {STATUS_LABELS[d.status]}
                   {d.decision_date ? ` · ${formatDate(d.decision_date)}` : ""}
@@ -510,7 +511,7 @@ function SnapshotReadOnly({ snapshot, label }: { snapshot: SnapshotDetail; label
         {DECISION_TEXT_FIELDS.map((f) => (
           <div key={f}>
             <dt>{FIELD_LABELS[f]}</dt>
-            <dd>{(snapshot as unknown as Record<string, string | null>)[f] || "Not provided"}</dd>
+            <dd translate={(snapshot as unknown as Record<string, string | null>)[f] ? "no" : undefined}>{(snapshot as unknown as Record<string, string | null>)[f] || "Not provided"}</dd>
           </div>
         ))}
         <div>
@@ -607,7 +608,7 @@ function ConfirmReview({
             {DECISION_TEXT_FIELDS.map((f) => (
               <div key={f}>
                 <dt>{FIELD_LABELS[f]}</dt>
-                <dd>{(draft as unknown as Record<string, string | null>)[f] || "Not provided"}</dd>
+                <dd translate={(draft as unknown as Record<string, string | null>)[f] ? "no" : undefined}>{(draft as unknown as Record<string, string | null>)[f] || "Not provided"}</dd>
               </div>
             ))}
           </dl>
@@ -1028,7 +1029,7 @@ function AuditTimeline({
           {events.map((event) => (
             <li key={event.id}>
               <strong>{event.action}</strong>
-              <span>{new Date(event.occurred_at).toLocaleString()}</span>
+              <span>{new Date(event.occurred_at).toLocaleString(locale())}</span>
               <span>Actor: {event.actor}</span>
               {Object.entries(event.metadata).map(([key, value]) => (
                 <span key={key}>

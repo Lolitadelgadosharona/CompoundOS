@@ -1,4 +1,5 @@
 "use client";
+import { LanguageSwitch } from "../../components/language";
 import { useState } from "react";
 
 export default function SignInClient({ next }: Readonly<{ next: string }>) {
@@ -65,6 +66,7 @@ export default function SignInClient({ next }: Readonly<{ next: string }>) {
           </p>
         )}
         <p>You stay signed in for eight hours.</p>
+        <LanguageSwitch />
       </section>
     </main>
   );
