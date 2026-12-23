@@ -1,4 +1,9 @@
-# Historical performance foundation (design only)
+# Historical performance foundation
+
+> Partly implemented on 2026-12-22 (migration 0038): dated household net worth
+> snapshots, external cash flows, chained Modified Dietz return and drawdown.
+> Still design only: per-account valuations, corporate actions, IRR/XIRR,
+> transfer pairing and history backfill. See the changelog.
 
 Current holdings cannot generate historical TWR/IRR/CAGR/drawdown. No metrics fabricated or implemented.
 

@@ -5,6 +5,7 @@ Usage:
   python -m apps.cli verify <backup_path> <age_recipient>
   python -m apps.cli export <entity_type> <format> [household_id]
   python -m apps.cli retention
+  python -m apps.cli worker
 """
 
 from __future__ import annotations
@@ -92,6 +93,15 @@ def main() -> None:
         else:
             print("RESTORE-VERIFY OK")
 
+    elif cmd == "worker":
+        import logging
+
+        from apps.api.config import get_database_url
+        from apps.api.services.orchestration_worker import OrchestrationWorker
+
+        logging.basicConfig(level=logging.INFO)
+        OrchestrationWorker(get_database_url()).start()
+
     elif cmd == "launchd-install":
         _install_launchd()
     elif cmd == "launchd-uninstall":
@@ -109,6 +119,7 @@ def _usage() -> None:
     print("  python -m apps.cli export <entity_type> <format> [household_id]")
     print("  python -m apps.cli retention")
     print("  python -m apps.cli restore-verify <backup_path> <age_recipient>")
+    print("  python -m apps.cli worker             # Run enabled schedules")
     print("  python -m apps.cli launchd-install    # Opt-in daily backup agent")
     print("  python -m apps.cli launchd-uninstall  # Remove backup agent")
     print("  python -m apps.cli launchd-status     # Check agent status")

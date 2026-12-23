@@ -55,7 +55,7 @@ This creates a new Run — it never modifies existing Run history.
 
 ### Worker
 
-The Worker runs as a separate process (`python scripts/worker.py` or via
+The Worker runs as a separate process (`python -m apps.cli worker` or via
 launchd).  The `/automation` page shows Worker status (read-only) —
 it does **not** start, stop, or restart the Worker from the browser.
 

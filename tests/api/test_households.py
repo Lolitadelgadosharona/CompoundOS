@@ -253,6 +253,7 @@ def test_migration_contains_only_approved_product_tables(postgres_engine) -> Non
         "investment_configurations", "contribution_candidates", "contribution_decisions",
         "decision_research_sources",
         "ibkr_read_connections", "ibkr_read_sync_runs",
+        "wealth_goals", "net_worth_snapshots", "external_cash_flows",
         "audit_events",
         "household_profiles",
         "investment_policies",

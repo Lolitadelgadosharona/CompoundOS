@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 pytestmark = pytest.mark.postgres
 
-HEAD_REVISION = "0037_ibkr_read_only"
+HEAD_REVISION = "0038_wealth_goals"
 _PORTFOLIO_CACHE: dict = {}
 
 

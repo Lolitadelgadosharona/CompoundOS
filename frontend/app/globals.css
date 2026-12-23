@@ -193,3 +193,29 @@ button:disabled { cursor: wait; opacity: 0.65; }
 @media(max-width:900px){.owner-nav-inner {display:block;}.owner-navigation nav {margin-top:1rem;gap:.9rem;}.owner-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.owner-connection-grid{grid-template-columns:1fr;}}
 @media(max-width:600px){.owner-shell{padding:1.5rem .8rem;}.owner-page-header{display:block;}.owner-two-column,.owner-governance,.owner-projection-grid{grid-template-columns:1fr;}.owner-account-list li{display:grid;}.owner-summary strong{font-size:1.1rem;}}
 .owner-preview-notice {position:sticky;top:0;z-index:1000;display:flex;justify-content:center;gap:1.5rem;flex-wrap:wrap;padding:.7rem 1rem;background:#fff0b3;color:#422c00;border-bottom:2px solid #b85c00;font-size:.73rem;line-height:1.5;}
+
+/* Goal progress */
+.goals h2 { margin-top: 0; }
+.goals .panel p { line-height: 1.5; margin-bottom: 1rem; }
+.goals .goal-status { color: var(--ink); font-weight: 700; }
+.goals .goal-figure { color: var(--ink); font-size: 1.25rem; }
+.goals .goal-figure strong { font-size: 2rem; }
+.goals progress { accent-color: var(--accent); height: 0.8rem; width: 100%; }
+.goals table { border-collapse: collapse; margin-bottom: 1rem; width: 100%; }
+.goals th, .goals td { border-bottom: 1px solid var(--line); padding: 0.5rem 0.75rem 0.5rem 0; text-align: left; }
+.goal-table { max-height: 22rem; overflow: auto; }
+.goal-form { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); margin-bottom: 1rem; }
+.goal-form label { align-content: start; display: grid; font-weight: 650; gap: 0.4rem; }
+.goal-form input, .goal-form select { background: var(--panel); border: 1px solid var(--line); border-radius: 0.45rem; font: inherit; min-width: 0; padding: 0.6rem; width: 100%; }
+.goal-form small { color: var(--muted); font-weight: 400; }
+.goal-form button { align-self: end; }
+.goal-stats { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: 0 0 1rem; }
+.goal-stats dt { color: var(--muted); font-size: 0.85rem; }
+.goal-stats dd { font-size: 1.2rem; font-weight: 700; margin: 0.2rem 0 0; }
+.goal-chart { margin: 1.5rem 0 0; }
+.goal-chart svg { display: block; touch-action: pan-y; width: 100%; }
+.goal-chart line { stroke: var(--line); stroke-width: 1; }
+.goal-chart .goal-crosshair { stroke: var(--muted); }
+.goal-chart text { fill: var(--muted); font-size: 12px; }
+.goal-chart path { fill: none; stroke: var(--accent); stroke-linejoin: round; stroke-width: 2; }
+.goal-chart circle { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }

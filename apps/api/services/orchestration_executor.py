@@ -109,7 +109,7 @@ def _run_job_in_child(
     3. If lease invalid: raise _FencedError → rollback
     4. Finalize attempt + run + release lease → commit
 
-    COS-008-C-HARDEN: Only guardian.* job types may execute through this
+    COS-008-C-HARDEN: Only guardian.* and wealth.daily_snapshot may execute through this
     path.  backup.daily and any unrecognised job type raise
     _JobTypeExecutionNotSupported — fail-closed, no silent fallthrough.
     backup.daily scheduling definition is AVAILABLE; execution is
@@ -150,10 +150,13 @@ def _run_job_in_child(
         })
 
         # ── COS-008-C-HARDEN: fail-closed dispatch ──
-        # Only guardian.* job types have an execution path.
+        # Only guardian.* and wealth.daily_snapshot have an execution path.
         # backup.daily is defineable but NOT YET IMPLEMENTED.
         # Unknown types must also fail closed.
-        if not job_type.startswith("guardian."):
+        if not (
+            job_type.startswith("guardian.")
+            or job_type == "wealth.daily_snapshot"
+        ):
             raise _JobTypeExecutionNotSupported(
                 f"Job type '{job_type}' has no execution dispatcher."
                 f" backup.daily execution is not yet implemented."
@@ -161,20 +164,30 @@ def _run_job_in_child(
 
         try:
             # Phase A: Business operation (NO orchestration locks)
-            from datetime import date as _date
+            if job_type == "wealth.daily_snapshot":
+                from apps.api.services.wealth_goals import run_daily_snapshot
 
-            from apps.api.services.guardian import evaluate_core
+                # Uncommitted: the fenced finalization below owns the commit.
+                result = run_daily_snapshot(session, UUID(household_id))
+                succeeded = True
+            else:
+                from datetime import date as _date
 
-            result = evaluate_core(
-                session,
-                household_id=UUID(household_id),
-                as_of_date=_date.today(),
-                target_check_id=(
-                    UUID(job_params["check_id"])
-                    if job_type == "guardian.evaluate_one"
-                    else None
-                ),
-            )
+                from apps.api.services.guardian import evaluate_core
+
+                result = evaluate_core(
+                    session,
+                    household_id=UUID(household_id),
+                    as_of_date=_date.today(),
+                    target_check_id=(
+                        UUID(job_params["check_id"])
+                        if job_type == "guardian.evaluate_one"
+                        else None
+                    ),
+                )
+                succeeded = result.get("evaluation_run", {}).get(
+                    "status", ""
+                ).startswith(("completed", "skipped"))
 
             # Phase B: Short finalization window
             # Lock order: runs → leases → ALL attempts ORDER BY id
@@ -209,12 +222,7 @@ def _run_job_in_child(
             ), {"rid": run_id})
 
             # Finalize
-            attempt_status = (
-                "succeeded"
-                if result.get("evaluation_run", {}).get("status", "").startswith(
-                    ("completed", "skipped"))
-                else "failed"
-            )
+            attempt_status = "succeeded" if succeeded else "failed"
             session.execute(text(
                 "UPDATE attempts SET status = :st, completed_at = NOW(),"
                 " error_message = :err WHERE id = :id"
@@ -223,12 +231,7 @@ def _run_job_in_child(
                 "err": result.get("error"),
             })
 
-            run_status = (
-                "completed"
-                if result.get("evaluation_run", {}).get("status", "").startswith(
-                    ("completed", "skipped"))
-                else "failed"
-            )
+            run_status = "completed" if succeeded else "failed"
             session.execute(text(
                 "UPDATE runs SET status = :st, completed_at = NOW()"
                 " WHERE id = :id"

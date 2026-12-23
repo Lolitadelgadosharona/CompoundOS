@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 pytestmark = pytest.mark.postgres
 
-HEAD_REVISION = "0037_ibkr_read_only"
+HEAD_REVISION = "0038_wealth_goals"
 
 
 def _now():

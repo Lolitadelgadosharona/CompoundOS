@@ -218,8 +218,11 @@ def check_observation(obs, now):
         raise RecommendationUnavailable("Untrusted market/FX source quality")
 
 
-def refresh_data(session, hid):
-    """Explicit Owner request. Append observations; never rewrite quantity/cost/cash."""
+def refresh_data(session, hid, commit=True):
+    """Owner request or Owner-enabled daily schedule.
+
+    Append observations; never rewrite quantity/cost/cash.
+    """
     lock_household(session, hid)
     now = datetime.now(timezone.utc)
     assets = set(
@@ -300,6 +303,7 @@ def refresh_data(session, hid):
                         "INSERT INTO "
                         "fx_rates(id,from_currency,to_currency,rate,rate_source,observed_at,identity,quality)"
                         "\n                VALUES(:i,:f,:t,:r,:s,:d,CAST(:identity AS jsonb),:q)"
+                        " ON CONFLICT ON CONSTRAINT uq_fx_rates DO NOTHING"
                     )
                 ),
                 {
@@ -318,7 +322,8 @@ def refresh_data(session, hid):
     audit(
         session, hid, "contribution.data.refreshed", hid, {"failures": failures, "as_of": str(now)}
     )
-    session.commit()
+    if commit:
+        session.commit()
     return {"failures": failures, "valuation": load_valuation(session, hid).contract()}
 
 

@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 export const ownerLinks = [
   ["Dashboard", "/"],
   ["Portfolio", "/portfolio"],
+  ["Goals", "/goals"],
   ["Investment Plan", "/investment-plan"],
   ["Committee", "/committee"],
   ["Policy", "/policy"],

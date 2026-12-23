@@ -756,3 +756,8 @@ merge/production migration/deploy/broker/trading仍未授权。原repo未提交�
 历史原币账本/UUID/Policy/snapshot不改写。Backtest仅typed evidence boundary，
 MC/optimizer后置。DeepSeek与生产market使用/留存授权未确认，不得称已上线。
 结果见docs/launch-v1与COMPOUNDOS_V1_LAUNCH_REPORT.md，完成后停等Owner review。
+- 2026-12-22: Owner authorized goal tracking and daily net worth on
+  `claude/v1-trunk` as the first step of the V1 launch work. Investment rules,
+  Guardian thresholds and manual execution are unchanged. Planned next: Fosun
+  holdings import with daily refresh, alerts, recommendation upgrades, cloud
+  deployment.

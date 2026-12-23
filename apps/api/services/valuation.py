@@ -121,8 +121,20 @@ def trusted_source(source):
         return False
 
 
-def value_rows(base_currency, positions, cash, rates, as_of=None):
-    """Pure evaluator: direct/inverse FX only; no partial aggregate or guessed FX."""
+def value_rows(
+    base_currency,
+    positions,
+    cash,
+    rates,
+    as_of=None,
+    price_max_age=MAX_AGE,
+    cash_max_age=MAX_AGE,
+):
+    """Pure evaluator: direct/inverse FX only; no partial aggregate or guessed FX.
+
+    Wider age limits are for descriptive net worth tracking only. Recommendations
+    must keep the MAX_AGE defaults.
+    """
     result = Valuation(base_currency, as_of or datetime.now(timezone.utc))
     if not base_currency:
         result.reasons.append("Missing household base currency")
@@ -191,7 +203,9 @@ def value_rows(base_currency, positions, cash, rates, as_of=None):
                         errors.append("invalid market price")
             if amount is None or not ccy:
                 errors.append("missing amount/price or amount currency")
-            if stamp is None or stamp > result.as_of or result.as_of - stamp > MAX_AGE:
+            if stamp is None or stamp > result.as_of or result.as_of - stamp > (
+                cash_max_age if kind == "cash" else price_max_age
+            ):
                 errors.append("missing, future or stale price/balance observation")
             rate = None
             if ccy == base_currency and ccy:
@@ -208,7 +222,8 @@ def value_rows(base_currency, positions, cash, rates, as_of=None):
                 if candidates:
                     r = max(candidates, key=lambda r: r["observed_at"])
                     raw = Decimal(str(r["rate"]))
-                    if raw.is_finite() and raw > 0 and result.as_of - r["observed_at"] <= MAX_AGE:
+                    fx_age = result.as_of - r["observed_at"]
+                    if raw.is_finite() and raw > 0 and fx_age <= price_max_age:
                         expected = {
                             "from_currency": r["from_currency"],
                             "to_currency": r["to_currency"],
@@ -247,7 +262,9 @@ def value_rows(base_currency, positions, cash, rates, as_of=None):
     return result
 
 
-def load_valuation(session, household_id, as_of=None):
+def load_valuation(
+    session, household_id, as_of=None, price_max_age=MAX_AGE, cash_max_age=MAX_AGE
+):
     params = {"hid": household_id}
     base = session.execute(
         text("SELECT base_currency FROM household_profiles WHERE id=:hid"), params
@@ -331,7 +348,9 @@ def load_valuation(session, household_id, as_of=None):
                 or row["asset_type"],
             )
         projected.append(row)
-    result = value_rows(base, projected, cash, rates, as_of)
+    result = value_rows(
+        base, projected, cash, rates, as_of, price_max_age=price_max_age, cash_max_age=cash_max_age
+    )
     from apps.api.services.ibkr_sync import trust_state
 
     result.broker_data = trust_state(session, household_id)

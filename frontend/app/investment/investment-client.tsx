@@ -191,7 +191,8 @@ export default function InvestmentClient() {
         Real ledger · deterministic evidence · Owner approval · manual execution
       </p>
       <nav>
-        <Link href="/">Home</Link> · <Link href="/household">Household</Link> ·{" "}
+        <Link href="/">Home</Link> · <Link href="/goals">Goal progress</Link> ·{" "}
+        <Link href="/household">Household</Link> ·{" "}
         <Link href="/policy">Published Policy</Link> ·{" "}
         <Link href="/guardian">Guardian</Link> ·{" "}
         <Link href="/decisions">Decision Journal</Link>

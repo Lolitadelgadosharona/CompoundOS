@@ -1,6 +1,6 @@
 """Sprint 008 Slice C — Daily schedule seed.
 
-Ensures Guardian and Backup daily schedules exist, default disabled.
+Ensures Guardian, Backup and net worth daily schedules exist, default disabled.
 Idempotent — safe to call on every startup.
 """
 
@@ -26,6 +26,13 @@ DAILY_SCHEDULES = [
         "execution_time": time(2, 0),
         "timezone": "UTC",
         "label": "Backup daily",
+    },
+    {
+        # After the US market close all year round.
+        "job_type": "wealth.daily_snapshot",
+        "execution_time": time(18, 0),
+        "timezone": "America/New_York",
+        "label": "Daily net worth snapshot",
     },
 ]
 

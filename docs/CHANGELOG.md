@@ -1,5 +1,26 @@
 # Changelog
 
+## Goal progress and daily net worth (2026-12-22)
+
+- `/goals` page and `/api/wealth/*`: set a goal (amount, date, monthly
+  contribution, assumed return, largest acceptable fall), record net worth,
+  record deposits and withdrawals, and see progress.
+- Migration `0038_wealth_goals`: append-only `wealth_goals`,
+  `net_worth_snapshots` and `external_cash_flows`. Mistaken cash flow entries
+  are cancelled with a void row, never edited.
+- Return is a chained Modified Dietz approximation, so deposits are not
+  counted as gains. It is unavailable, with a reason, when data is incomplete
+  or an imported transfer is unclear.
+- A goal that is behind offers a higher contribution, a later date or a lower
+  target. It never proposes more investment risk and creates no trades.
+- Net worth tracking accepts prices and FX up to 4 days old and cash balances
+  up to 35 days old. Recommendations keep their 24 hour limit.
+- New job `wealth.daily_snapshot` (18:00 New York time), disabled until the
+  Owner enables it on `/automation`. It needs the worker:
+  `python -m apps.cli worker`. No worker entry point existed before, so no
+  schedule could run unattended.
+- Fix: refreshing twice with the same FX observation no longer fails.
+
 ## Cleanup — Remove fixture-backed Sprint 016–023 layer (2026-11-09)
 
 Removed eight API groups that never read the database and returned

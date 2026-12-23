@@ -11,6 +11,7 @@ export default function HomePage() {
         <Link className="primary-link" href="/household">
           Open household profile
         </Link>
+        <Link href="/goals">Open Goal Progress</Link>
         <Link href="/investment">Open Dashboard / Investment Workspace</Link>
         <Link href="/policy">Open Investment Policy</Link>
         <Link href="/portfolio">Open Portfolio</Link>

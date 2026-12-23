@@ -27,6 +27,7 @@ def utc_now() -> datetime:
 
 ALLOWED_JOB_TYPES = frozenset({
     "guardian.evaluate_all", "guardian.evaluate_one", "backup.daily",
+    "wealth.daily_snapshot",
 })
 
 
@@ -58,10 +59,10 @@ def validate_job_params(job_type: str, job_params: dict | None) -> dict:
                 "guardian.evaluate_all accepts no parameters,"
                 f" got: {set(params)}"
             )
-    if job_type == "backup.daily":
+    if job_type in {"backup.daily", "wealth.daily_snapshot"}:
         if set(params):
             raise InvalidJobParamsError(
-                "backup.daily accepts no parameters,"
+                f"{job_type} accepts no parameters,"
                 f" got: {set(params)}"
             )
     return params

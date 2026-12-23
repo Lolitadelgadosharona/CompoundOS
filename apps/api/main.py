@@ -29,6 +29,7 @@ from apps.api.routers.prompts import router as prompts_router
 from apps.api.routers.research import router as research_router
 from apps.api.routers.research_workflow import router as research_workflow_router
 from apps.api.routers.setup import router as setup_router
+from apps.api.routers.wealth import router as wealth_router
 from apps.api.services.owner_preview import enabled as preview_enabled
 from apps.api.services.owner_preview import validate_environment
 
@@ -197,6 +198,7 @@ app.include_router(dashboard_data_router)
 app.include_router(portfolio_reality_router)
 app.include_router(prompts_router)
 app.include_router(setup_router)
+app.include_router(wealth_router)
 app.include_router(auth_router)
 app.include_router(observability_router)
 
