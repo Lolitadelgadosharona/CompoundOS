@@ -100,6 +100,25 @@ address. It uses the `compoundos` database on `127.0.0.1:5432`, not a Docker
 one, and never migrates by itself. Everything listens on `127.0.0.1` only,
 because development mode has no login. Stop it with Ctrl+C.
 
+### Connect Fosun (read-only)
+
+CompoundOS can read cash and holdings from the official Fosun Wealth OpenAPI. It
+cannot place orders: only the account, cash and holdings endpoints are allowed.
+Run these yourself in your own terminal. Fosun's terms do not allow API keys to
+be given to AI tools, so the commands refuse to run inside an AI coding session.
+
+1. `.venv/bin/python -m apps.cli fosun-keygen` creates your key pair and prints
+   the public key file. Send Fosun that public key and your fixed IP address.
+2. When Fosun approves the request, run
+   `.venv/bin/python -m apps.cli fosun-connect` and enter the API address, the
+   Fosun public key file and the API key.
+3. Later reads happen with each net worth record, or with
+   `.venv/bin/python -m apps.cli fosun-sync`.
+
+The private key is stored encrypted in `~/.compoundos/fosun`. Its passphrase and
+the API key are in the macOS Keychain. Fosun holdings are left out of everything
+sent to AI providers. Options, margin debt and short positions are not supported.
+
 ### Backend
 
 1. Create a virtual environment: `python3 -m venv .venv`

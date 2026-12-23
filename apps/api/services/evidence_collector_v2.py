@@ -206,13 +206,9 @@ class EvidenceCollector:
 
     def _load_portfolio(self, session: Session,
                         household_id: UUID) -> dict:
-        from apps.api.services.valuation import load_valuation
-        v = load_valuation(session, household_id)
-        return {**v.contract(), "total_value": str(v.total()) if v.total() is not None else None,
-                "positions": [{"symbol": e.get("symbol"), "value": (str(e["base_value"])
-                                         if e["base_value"] is not None else None),
-                               "currency": v.base_currency, "quality_status": e["quality_status"]}
-                              for e in v.entries if e["kind"] == "position"]}
+        from apps.api.services.valuation import ai_portfolio_context
+
+        return ai_portfolio_context(session, household_id)
 
     def _load_guardian(self, session: Session,
                        household_id: UUID) -> dict:

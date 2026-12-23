@@ -1729,7 +1729,7 @@ class Position(Base):
         ),
         CheckConstraint(
             "source IN "
-            "('interactive_brokers','hsbc','schwab','csv','manual','compoundos_derived')",
+            "('interactive_brokers','hsbc','schwab','csv','manual','compoundos_derived','fosun')",
             name="ck_positions_source",
         ),
         Index(

@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import text
 
 from apps.api.models import AuditEvent
+from apps.api.services import fosun_sync
 from apps.api.services import wealth_math as wm
 from apps.api.services.launch_investment import (
     audit_action,
@@ -150,11 +151,17 @@ def capture_snapshot(session, hid, origin="OWNER", now=None, commit=True, failur
     return {"id": str(sid), "status": valuation.status, "total_value": _money(valuation.total())}
 
 
+def refresh_sources(session, hid, commit=True):
+    """Broker holdings first, so quotes and FX cover what is held now."""
+    failures = fosun_sync.sync_if_configured(session, hid, commit=commit)
+    return failures + refresh_data(session, hid, commit=commit)["failures"]
+
+
 def run_daily_snapshot(session, hid):
     """Scheduled job body. The orchestration executor owns the commit."""
-    refreshed = refresh_data(session, hid, commit=False)
+    failures = refresh_sources(session, hid, commit=False)
     snapshot = capture_snapshot(
-        session, hid, origin="SCHEDULED", commit=False, failures=refreshed["failures"]
+        session, hid, origin="SCHEDULED", commit=False, failures=failures
     )
     return {"status": "completed", "snapshot": snapshot}
 
@@ -482,5 +489,6 @@ def progress(session, hid, now=None, tz="UTC"):
             }
             for f in flows
         ],
+        "fosun": fosun_sync.summary(session, hid),
         "execution": "MANUAL",
     }

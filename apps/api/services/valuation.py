@@ -263,9 +263,14 @@ def value_rows(
 
 
 def load_valuation(
-    session, household_id, as_of=None, price_max_age=MAX_AGE, cash_max_age=MAX_AGE
+    session,
+    household_id,
+    as_of=None,
+    price_max_age=MAX_AGE,
+    cash_max_age=MAX_AGE,
+    exclude_providers=(),
 ):
-    params = {"hid": household_id}
+    params = {"hid": household_id, "excluded": list(exclude_providers)}
     base = session.execute(
         text("SELECT base_currency FROM household_profiles WHERE id=:hid"), params
     ).scalar()
@@ -274,7 +279,8 @@ def load_valuation(
             text("""SELECT p.*, a.capital_bucket, ast.sector, ast.asset_class,
         ast.asset_type, ast.name, ast.symbol FROM positions p
         JOIN accounts a ON a.id=p.account_id JOIN portfolios pf ON pf.id=a.portfolio_id
-        JOIN assets ast ON ast.id=p.asset_id WHERE pf.household_id=:hid AND p.is_latest=TRUE"""),
+        JOIN assets ast ON ast.id=p.asset_id WHERE pf.household_id=:hid AND p.is_latest=TRUE
+        AND NOT COALESCE(a.provider,'')=ANY(CAST(:excluded AS text[]))"""),
             params,
         )
         .mappings()
@@ -284,7 +290,8 @@ def load_valuation(
         session.execute(
             text("""SELECT cb.*, a.capital_bucket, a.account_type FROM cash_balances cb
         JOIN accounts a ON a.id=cb.account_id JOIN portfolios pf ON pf.id=a.portfolio_id
-        WHERE pf.household_id=:hid AND cb.is_latest=TRUE"""),
+        WHERE pf.household_id=:hid AND cb.is_latest=TRUE
+        AND NOT COALESCE(a.provider,'')=ANY(CAST(:excluded AS text[]))"""),
             params,
         )
         .mappings()
@@ -317,6 +324,9 @@ def load_valuation(
     for original in positions:
         row = dict(original)
         q = quotes.get(row["asset_id"])
+        broker_priced = row["source"] == "fosun" and row["market_price"]
+        if q and broker_priced and row["observed_at"] > q["as_of"]:
+            q = None  # The broker's own price is newer; it stays marked as not verified.
         if q:
             from apps.api.models import Asset
             from apps.api.services.instrument_resolver import (
@@ -364,6 +374,35 @@ def load_valuation(
 
 class RecommendationUnavailable(ValueError):
     pass
+
+
+# Fosun's API terms restrict giving account data to AI tools.
+AI_EXCLUDED_PROVIDERS = ("fosun",)
+
+
+def ai_portfolio_context(session, household_id):
+    """The only portfolio data that may be sent to an AI provider.
+
+    Readiness comes from the full portfolio, so AI analysis stays blocked rather
+    than running on a partial view.
+    """
+    shared = load_valuation(session, household_id, exclude_providers=AI_EXCLUDED_PROVIDERS)
+    full = load_valuation(session, household_id, shared.as_of)
+    return {
+        **shared.contract(),
+        "status": full.status,
+        "recommendation_ready": full.recommendation_ready,
+        "positions": [
+            {
+                "symbol": e.get("symbol"),
+                "value": str(e["base_value"]) if e["base_value"] is not None else None,
+                "currency": shared.base_currency,
+                "quality_status": e["quality_status"],
+            }
+            for e in shared.entries
+            if e["kind"] == "position"
+        ],
+    }
 
 
 def require_recommendation_ready(session, household_id):

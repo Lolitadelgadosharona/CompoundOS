@@ -73,7 +73,9 @@ def connection_directory(manual_accounts, session=None, household_id=None):
     }
 
     if session is not None and household_id is not None:
+        from apps.api.services import fosun_sync
         from apps.api.services.ibkr_sync import summary
 
         result["brokers"][0] = summary(session, household_id)
+        result["brokers"].insert(1, fosun_sync.summary(session, household_id))
     return result

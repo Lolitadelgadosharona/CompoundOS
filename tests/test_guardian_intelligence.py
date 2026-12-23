@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 pytestmark = pytest.mark.postgres
 
-HEAD_REVISION = "0038_wealth_goals"
+HEAD_REVISION = "0039_fosun_read_only"
 
 # ── Helpers ──────────────────────────────────────────────────────────
 

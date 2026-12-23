@@ -13,7 +13,7 @@ from sqlalchemy.engine.reflection import Inspector
 
 from tests.conftest import postgres_test_database_url
 
-HEAD_REVISION = "0038_wealth_goals"
+HEAD_REVISION = "0039_fosun_read_only"
 SLICE_2_REVISION = "0002_investment_policy_foundation"
 SLICE_1_REVISION = "0001_household_persistence"
 
@@ -30,6 +30,7 @@ def column_names(inspector: Inspector, table_name: str) -> set[str]:
 @pytest.mark.postgres
 def test_fresh_incremental_downgrade_and_reupgrade_preserve_slice_1_data(
     postgres_engine: Engine,
+    postgres_test_isolation: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     database_url = postgres_test_database_url()

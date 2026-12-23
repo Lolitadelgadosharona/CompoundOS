@@ -30,7 +30,7 @@ export default function OwnerAccounts() {
         {b.name === "Interactive Brokers" ? <>
           <button disabled={!b.available || busy} onClick={() => void action("sync")}>{busy ? "Reading…" : b.available ? "SYNC NOW" : "Complete local Owner setup"}</button>
           {b.connection_type && b.connection_type !== "NONE" && <button disabled={busy} onClick={() => void action("disconnect")}>Disconnect local reads</button>}
-        </> : <button disabled>Connection unavailable in Preview</button>}
+        </> : b.name === "Fosun Wealth" ? <p>{b.error_code ? `Last sync problem: ${b.error_code}. ` : ""}Set up and sync from the terminal; see &ldquo;Connect Fosun&rdquo; in the README. Prices are as reported by Fosun. These holdings are not shared with AI analysis.</p> : <button disabled>Connection unavailable in Preview</button>}
       </article>)}</div>
       {data.brokers.filter((b) => b.name === "Interactive Brokers" && b.connection_type && b.connection_type !== "NONE").map((b) => <IBKRInventory key={b.name} broker={b} />)}
       <section className="panel"><h2>Manual Portfolio</h2><p>{data.manual.status === "CONNECTED" ? "Connected — your local portfolio records are available." : "Not connected — add manual records in portfolio setup."}</p><p>No external brokerage connection.</p></section>

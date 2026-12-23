@@ -102,6 +102,11 @@ def main() -> None:
         logging.basicConfig(level=logging.INFO)
         OrchestrationWorker(get_database_url()).start()
 
+    elif cmd in ("fosun-keygen", "fosun-connect", "fosun-sync"):
+        from apps.fosun_cli import run
+
+        sys.exit(run(cmd))
+
     elif cmd == "launchd-install":
         _install_launchd()
     elif cmd == "launchd-uninstall":
@@ -120,6 +125,9 @@ def _usage() -> None:
     print("  python -m apps.cli retention")
     print("  python -m apps.cli restore-verify <backup_path> <age_recipient>")
     print("  python -m apps.cli worker             # Run enabled schedules")
+    print("  python -m apps.cli fosun-keygen       # Create your Fosun API key pair")
+    print("  python -m apps.cli fosun-connect      # Save Fosun API details, then sync")
+    print("  python -m apps.cli fosun-sync         # Read Fosun cash and holdings now")
     print("  python -m apps.cli launchd-install    # Opt-in daily backup agent")
     print("  python -m apps.cli launchd-uninstall  # Remove backup agent")
     print("  python -m apps.cli launchd-status     # Check agent status")

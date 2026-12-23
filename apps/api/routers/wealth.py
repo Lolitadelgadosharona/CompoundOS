@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session
 from apps.api.database import get_session
 from apps.api.routers.launch_v1 import guarded, household
 from apps.api.services import wealth_goals as svc
-from apps.api.services.launch_investment import refresh_data
 
 router = APIRouter(prefix="/api/wealth", tags=["wealth-goals"])
 
@@ -52,7 +51,7 @@ def goal(body: GoalRequest, session: Session = Depends(get_session)):
 def snapshot(session: Session = Depends(get_session)):
     """Refresh quotes where possible, then record net worth, even if it is incomplete."""
     hid = household(session)
-    failures = guarded(refresh_data, session, hid)["failures"]
+    failures = guarded(svc.refresh_sources, session, hid)
     result = guarded(svc.capture_snapshot, session, hid, failures=failures)
     return {**result, "refresh_failures": failures}
 

@@ -109,6 +109,22 @@ it("sends the goal in the household currency", async () => {
   });
 });
 
+it("says when the latest Fosun read failed and older data is kept", async () => {
+  mock({
+    ...behind,
+    fosun: {
+      status: "SYNC_FAILED",
+      last_sync: "2026-12-01T00:00:00Z",
+      positions: 3,
+      error_code: "FOSUN_RATE_LIMITED",
+    },
+  });
+  render(<GoalsClient />);
+  expect((await screen.findByText(/Fosun:/)).textContent).toMatch(
+    /3 holdings.*FOSUN_RATE_LIMITED.*earlier data is kept/,
+  );
+});
+
 it("shows a readable server error", async () => {
   mock(base, {
     status: 422,

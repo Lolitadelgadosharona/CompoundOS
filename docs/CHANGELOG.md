@@ -1,5 +1,20 @@
 # Changelog
 
+## Read-only Fosun connection (2026-12-22)
+
+- Reads accounts, cash and holdings from the official Fosun Wealth OpenAPI. A path
+  allowlist blocks every order, wealth-product and subscription endpoint.
+- Owner-run commands: `fosun-keygen`, `fosun-connect`, `fosun-sync`. Credentials
+  stay in the macOS Keychain and cannot be loaded inside an AI coding session.
+- Each net worth record, manual or scheduled, reads Fosun first when connected.
+- Only a complete batch replaces the ledger. A failed read, an unsupported holding
+  or a missing account keeps the last good data and is reported.
+- Fosun prices have no quote time, so they count towards net worth but are marked
+  as not verified. Contribution recommendations stay blocked while they are used.
+- Fosun data is excluded from the portfolio context sent to AI providers.
+- Migration `0039_fosun_read_only`: `broker_sync_runs` and the `fosun` source.
+- Tested against a simulated server only; not yet against the real service.
+
 ## Goal progress and daily net worth (2026-12-22)
 
 - `/goals` page and `/api/wealth/*`: set a goal (amount, date, monthly

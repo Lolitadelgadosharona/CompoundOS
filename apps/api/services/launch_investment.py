@@ -228,7 +228,8 @@ def refresh_data(session, hid, commit=True):
     assets = set(
         session.execute(
             text("""SELECT p.asset_id FROM positions p JOIN accounts a ON a.id=p.account_id
-        JOIN portfolios pf ON pf.id=a.portfolio_id WHERE pf.household_id=:h AND p.is_latest"""),
+        JOIN portfolios pf ON pf.id=a.portfolio_id WHERE pf.household_id=:h AND p.is_latest
+        AND a.provider IS DISTINCT FROM 'fosun'"""),
             {"h": hid},
         ).scalars()
     )

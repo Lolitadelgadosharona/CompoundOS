@@ -58,6 +58,12 @@ export type Progress = {
   drawdown_exceeded: boolean | null;
   history: HistoryPoint[];
   flows: Flow[];
+  fosun?: {
+    status: string;
+    last_sync: string | null;
+    positions: number | null;
+    error_code: string | null;
+  };
 };
 
 const STATUS = {
@@ -305,6 +311,18 @@ export default function GoalsClient() {
                   " Some prices come from a source that is not verified."}
                 {data.latest.cash_carried_forward.length > 0 &&
                   ` Cash in ${[...new Set(data.latest.cash_carried_forward)].join(", ")} has not been confirmed in the last day.`}
+              </p>
+            )}
+            {data.fosun && data.fosun.status !== "NOT_CONNECTED" && (
+              <p>
+                Fosun:{" "}
+                {data.fosun.last_sync
+                  ? `${data.fosun.positions} holdings, last read ${new Date(data.fosun.last_sync).toLocaleString("en-US")}.`
+                  : "no successful read yet."}
+                {data.fosun.status === "SYNC_FAILED" &&
+                  ` ! The latest read did not succeed (${data.fosun.error_code}); earlier data is kept.`}
+                {data.fosun.status === "UNRESOLVED" &&
+                  " ! Some holdings are not supported yet, such as options, so the latest read was not saved."}
               </p>
             )}
             {attemptFailed && data.last_attempt!.reasons.length > 0 && (
