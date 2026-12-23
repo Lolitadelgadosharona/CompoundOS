@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 
 import "./globals.css";
 import OwnerNavigation from "../components/owner/navigation";
+import SiteNavigation from "../components/site-navigation";
 import PreviewNotice from "../components/owner/preview-notice";
 
 export const metadata: Metadata = {
   title: "CompoundOS",
-  description: "Local household discipline workspace for CompoundOS",
+  description: "Your net worth, goal and holdings in one place",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
@@ -15,7 +16,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
     <html lang="en">
       <body>
         {process.env.COMPOUNDOS_PREVIEW_MODE === "true" && <PreviewNotice />}
-        {process.env.COMPOUNDOS_PREVIEW_MODE === "true" && <OwnerNavigation />}
+        {process.env.COMPOUNDOS_PREVIEW_MODE === "true" ? <OwnerNavigation /> : <SiteNavigation />}
         {children}</body>
     </html>
   );

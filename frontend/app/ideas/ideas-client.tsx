@@ -393,10 +393,6 @@ export default function IdeasClient() {
   return (
     <main className="shell goals">
       <h1>Rebalancing and growth ideas</h1>
-      <nav>
-        <Link href="/">Home</Link> · <Link href="/goals">Goal progress</Link> ·{" "}
-        <Link href="/investment">Investment workspace</Link>
-      </nav>
       <p>
         Calculations from your own targets and public filings. CompoundOS places
         no orders.

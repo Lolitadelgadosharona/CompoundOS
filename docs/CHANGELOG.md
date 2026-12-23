@@ -1,5 +1,15 @@
 # Changelog
 
+## Overview page and navigation (2026-12-23)
+
+- The start page now shows net worth, goal progress, gain, fall from the peak, cash,
+  alerts, holdings against targets and the net worth chart. Until everything is set
+  up it lists the remaining steps. It reads `GET /api/wealth/overview`.
+- One menu on every page replaces the different link rows. Less used pages are
+  under "More".
+- "Holdings and plan" (`/investment`) is laid out in panels, and its sign-in box
+  appears only on a server; local use never needed it.
+
 ## Server deployment (2026-12-23)
 
 - `scripts/cloud.sh` sets up, deploys, updates, backs up and restores CompoundOS on

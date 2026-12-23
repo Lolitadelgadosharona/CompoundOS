@@ -42,7 +42,7 @@ describe("Investment launch workspace", () => {
     mockAPI();
     render(<InvestmentClient />);
     await screen.findByText(/Value: 100,000 USD/);
-    expect(screen.getByText(/manual execution/i)).toBeTruthy();
+    expect(screen.getByText(/places no orders/i)).toBeTruthy();
     expect(screen.getByText(/No broker connection/)).toBeTruthy();
   });
   it("shows missing data without a zero portfolio", async () => {
@@ -156,7 +156,7 @@ describe("Investment launch workspace", () => {
     const user = userEvent.setup();
     mockAPI();
     const spy = vi.spyOn(Storage.prototype, "setItem");
-    render(<InvestmentClient />);
+    render(<InvestmentClient signIn />);
     await user.click(screen.getByText("Owner sign in"));
     await user.type(screen.getByLabelText("API key"), "synthetic-key");
     await user.click(screen.getByRole("button", { name: "Sign in securely" }));

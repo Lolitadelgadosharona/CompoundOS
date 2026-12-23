@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 type Instrument = {
@@ -117,7 +116,9 @@ const money = (v: string | null | undefined) =>
     ? "Unavailable"
     : Number(v).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
-export default function InvestmentClient() {
+export default function InvestmentClient({
+  signIn = false,
+}: Readonly<{ signIn?: boolean }>) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -185,18 +186,10 @@ export default function InvestmentClient() {
     ).then(setVersion);
   }, [reload]);
   return (
-    <main className="shell">
-      <h1>Investment workspace</h1>
-      <p>
-        Real ledger · deterministic evidence · Owner approval · manual execution
-      </p>
-      <nav>
-        <Link href="/">Home</Link> · <Link href="/goals">Goal progress</Link> ·{" "}
-        <Link href="/household">Household</Link> ·{" "}
-        <Link href="/policy">Published Policy</Link> ·{" "}
-        <Link href="/guardian">Guardian</Link> ·{" "}
-        <Link href="/decisions">Decision Journal</Link>
-      </nav>
+    <main className="shell workspace">
+      <h1>Holdings and plan</h1>
+      <p>Your holdings, targets and monthly plan. CompoundOS places no orders.</p>
+      {signIn && (
       <details>
         <summary>Owner sign in</summary>
         <label>
@@ -228,6 +221,7 @@ export default function InvestmentClient() {
           Production requires HTTPS.
         </p>
       </details>
+      )}
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       {process.env.NEXT_PUBLIC_COMPOUNDOS_PREVIEW_MODE === "true" && <button disabled={busy} onClick={() => void act(loadOwnerStrategyDemo)}>Load Owner-approved DEMO strategy — 50/30/10/10</button>}

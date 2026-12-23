@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import AlertsPanel, { type Alerts } from "./alerts-panel";
 import ValueChart, { type HistoryPoint } from "./value-chart";
@@ -244,12 +243,6 @@ export default function GoalsClient() {
   return (
     <main className="shell goals">
       <h1>Goal progress</h1>
-      <nav>
-        <Link href="/">Home</Link> ·{" "}
-        <Link href="/ideas">Rebalancing and growth ideas</Link> ·{" "}
-        <Link href="/investment">Investment workspace</Link> ·{" "}
-        <Link href="/automation">Automation</Link>
-      </nav>
       {error && (
         <p role="alert" className="notice notice-warning">
           {error}

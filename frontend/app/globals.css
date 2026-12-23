@@ -9,7 +9,7 @@
   --accent-soft: #e8f0eb;
   --warning: #7a4a13;
   --warning-soft: #fff4df;
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", Arial, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -221,3 +221,74 @@ button:disabled { cursor: wait; opacity: 0.65; }
 .goal-chart text { fill: var(--muted); font-size: 12px; }
 .goal-chart path { fill: none; stroke: var(--accent); stroke-linejoin: round; stroke-width: 2; }
 .goal-chart circle { fill: var(--accent); stroke: var(--panel); stroke-width: 2; }
+
+/* Site header, on every page */
+.site-header { background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
+.site-header nav { align-items: center; display: flex; gap: 0.25rem 1.25rem; margin: 0 auto; max-width: 70rem; padding: 0.6rem 1.25rem; }
+.site-header a, .site-more summary { border-radius: 0.45rem; color: var(--muted); cursor: pointer; font-weight: 600; padding: 0.45rem 0.7rem; text-decoration: none; white-space: nowrap; }
+.site-header a:hover, .site-more summary:hover { background: var(--accent-soft); color: var(--ink); }
+.site-header [aria-current] { background: var(--accent-soft); color: var(--accent); }
+.site-header .site-brand { background: none; color: var(--ink); font-size: 1.05rem; font-weight: 800; padding-left: 0; }
+.site-links { display: flex; gap: 0.25rem; }
+.site-more { margin-left: auto; position: relative; }
+.site-more > div { background: var(--panel); border: 1px solid var(--line); border-radius: 0.6rem; box-shadow: 0 8px 24px rgb(23 33 27 / 12%); display: grid; padding: 0.4rem; position: absolute; right: 0; top: calc(100% + 0.4rem); }
+@media (max-width: 44rem) {
+  .site-header nav { flex-wrap: wrap; justify-content: space-between; }
+  .site-links { flex: 1 0 100%; justify-content: space-between; order: 1; }
+  .site-header .site-links a { padding: 0.45rem 0.5rem; }
+}
+
+/* Overview */
+.overview { margin: 0 auto; max-width: 70rem; padding: 2rem 1.25rem 4rem; }
+.overview p { color: var(--muted); line-height: 1.5; margin: 0; }
+.overview p strong { color: var(--ink); }
+.overview a:not(.primary-link) { color: var(--accent); font-weight: 600; }
+.hero { align-items: center; display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; margin-bottom: 1.5rem; }
+.hero h1 { color: var(--muted); font-size: 1rem; font-weight: 600; margin: 0; }
+.overview .hero-figure { color: var(--ink); font-size: clamp(2.2rem, 7vw, 3.4rem); font-weight: 750; letter-spacing: -0.02em; line-height: 1.15; }
+.hero-figure small, .figure small { color: var(--muted); font-size: 0.45em; font-weight: 600; letter-spacing: 0; }
+.cards { display: grid; gap: 1rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 0.8rem; min-width: 0; padding: 1.25rem; }
+.card h2 { font-size: 1rem; margin: 0 0 0.8rem; }
+.card h2 small { color: var(--muted); font-weight: 500; margin-left: 0.4rem; }
+.card-wide { grid-column: 1 / -1; }
+.card .figure { color: var(--ink); font-size: 1.7rem; font-weight: 700; line-height: 1.2; margin-bottom: 0.5rem; }
+.card progress { accent-color: var(--accent); height: 0.7rem; margin-bottom: 0.5rem; width: 100%; }
+.card .goal-chart { margin: 0; }
+.card table { border-collapse: collapse; width: 100%; }
+.card th, .card td { border-bottom: 1px solid var(--line); padding: 0.5rem 0.75rem 0.5rem 0; text-align: left; }
+.steps, .mix, .attention { list-style: none; margin: 0; padding: 0; }
+.steps li { align-items: center; border-top: 1px solid var(--line); display: flex; gap: 0.9rem; min-height: 4rem; padding: 0.6rem 0; }
+.steps li > span { color: var(--accent); font-size: 1.2rem; font-weight: 700; width: 1.2rem; }
+.steps li > div { flex: 1; }
+.steps small, .mix small { color: var(--muted); display: block; margin-top: 0.15rem; }
+.steps .step-done strong { color: var(--muted); font-weight: 500; }
+.steps .step-link { padding: 0.65rem 0.9rem; }
+.attention li { background: var(--warning-soft); border-radius: 0.45rem; color: var(--warning); line-height: 1.45; margin-bottom: 0.5rem; padding: 0.7rem 0.9rem; }
+.mix li { align-items: center; display: grid; gap: 0.3rem 1rem; grid-template-columns: minmax(7rem, 12rem) 1fr 6rem 7rem; min-height: 3.2rem; }
+.mix-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mix-name { min-width: 0; }
+.mix-bar { background: var(--accent-soft); border-radius: 4px; height: 0.9rem; position: relative; }
+.mix-bar span { background: var(--accent); border-radius: 0 4px 4px 0; display: block; height: 100%; }
+.mix-bar i { background: var(--ink); box-shadow: 0 0 0 2px var(--panel); height: 1.5rem; position: absolute; top: -0.3rem; transform: translateX(-50%); width: 3px; }
+.mix-figures, .mix-value { font-variant-numeric: tabular-nums; text-align: right; }
+.mix + p { margin-top: 0.8rem; }
+@media (max-width: 60rem) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 44rem) {
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .mix li { grid-template-columns: 1fr auto auto; padding: 0.6rem 0; }
+  .mix-bar { grid-column: 1 / -1; grid-row: 2; }
+}
+
+/* Holdings and plan */
+.workspace section { background: var(--panel); border: 1px solid var(--line); border-radius: 0.8rem; margin-top: 1.25rem; overflow-x: auto; padding: 1.25rem; }
+.workspace p { line-height: 1.5; margin: 0 0 1rem; }
+.workspace h2 { font-size: 1.2rem; margin: 0 0 0.8rem; }
+.workspace table { border-collapse: collapse; margin-bottom: 1rem; width: 100%; }
+.workspace th, .workspace td { border-bottom: 1px solid var(--line); padding: 0.5rem 0.75rem 0.5rem 0; text-align: left; }
+.workspace input, .workspace select { background: var(--panel); border: 1px solid #aeb9b1; border-radius: 0.4rem; font: inherit; margin: 0.25rem 0; max-width: 100%; padding: 0.55rem 0.65rem; }
+.workspace label { display: inline-grid; font-weight: 600; gap: 0.2rem; margin: 0 0.8rem 0.8rem 0; vertical-align: bottom; }
+.workspace label:has(input[type="checkbox"]) { align-items: center; display: flex; font-weight: 400; gap: 0.5rem; justify-content: start; }
+.workspace button { margin: 0 0.5rem 0.8rem 0; vertical-align: bottom; }
+.workspace fieldset { border: 1px solid var(--line); border-radius: 0.6rem; margin: 0 0 1rem; padding: 0.8rem 1rem; }
+.workspace legend { font-weight: 700; padding: 0 0.3rem; }

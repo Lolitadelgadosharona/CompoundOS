@@ -14,6 +14,7 @@ from apps.api.routers.launch_v1 import guarded, household
 from apps.api.services import growth_screen, portfolio_alerts
 from apps.api.services import wealth_goals as svc
 from apps.api.services.orchestration_scheduling import validate_timezone
+from apps.api.services.overview import overview
 from apps.api.services.rebalance import exploration_limit, rebalance
 
 router = APIRouter(prefix="/api/wealth", tags=["wealth-goals"])
@@ -64,6 +65,12 @@ def progress(
     tz: str = Query(default="UTC", max_length=64), session: Session = Depends(get_session)
 ):
     return guarded(portfolio_alerts.overview, session, household(session), tz=tz)
+
+
+@router.get("/overview")
+def overview_view(session: Session = Depends(get_session)):
+    """What is held now, for the start page. Read-only."""
+    return guarded(overview, session, household(session))
 
 
 @router.post("/goal", status_code=201)
