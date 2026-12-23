@@ -1616,7 +1616,7 @@ class NotificationEvent(Base):
     __tablename__ = "notification_events"
     __table_args__ = (
         CheckConstraint(
-            "source IN ('guardian', 'committee', 'automation', 'backup', 'health')",
+            "source IN ('guardian', 'committee', 'automation', 'backup', 'health', 'portfolio')",
             name="ck_notification_events_source",
         ),
         CheckConstraint(

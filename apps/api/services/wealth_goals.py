@@ -334,11 +334,16 @@ def _history(session, hid, now, tz):
 
 
 def _performance(history, flows, unclear, base, mode, tz):
-    points = [
-        wm.Point(r["as_of"], r["total_value"])
+    # DEGRADED totals are complete but use prices whose source is not verified, such as
+    # a broker's own. Purchase-cost totals are left out: they cannot show a fall.
+    rows = [
+        r
         for r in history
-        if r["status"] == "COMPLETE" and r["base_currency"] == base and r["data_mode"] == mode
+        if r["status"] in ("COMPLETE", "DEGRADED")
+        and r["base_currency"] == base
+        and r["data_mode"] == mode
     ]
+    points = [wm.Point(r["as_of"], r["total_value"]) for r in rows]
     if len(points) < 2:
         return {"status": "UNAVAILABLE", "reasons": ["Needs two days with complete market data"]}
     blocked = [u["reason"] for u in unclear if points[0].as_of < u["at"] <= points[-1].as_of]
@@ -357,7 +362,12 @@ def _performance(history, flows, unclear, base, mode, tz):
             f"Value moved more than 20% on {j.astimezone(tz):%Y-%m-%d}. "
             "Check for a deposit, withdrawal or added holding that was not recorded."
             for j in result["jumps"]
-        ],
+        ]
+        + (
+            ["Some prices come from a source that is not verified."]
+            if any(r["status"] == "DEGRADED" for r in rows)
+            else []
+        ),
         "since": result["since"].astimezone(tz).date().isoformat(),
         "until": result["until"].astimezone(tz).date().isoformat(),
         "days": result["days"],

@@ -1,0 +1,287 @@
+"""Portfolio alerts against limits the Owner already set. No trades or recommendations.
+
+Limits come from the published Investment Policy and the wealth goal; this module
+defines none of its own. A check that cannot run is reported as not checked, so
+silence never means "fine" by accident.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import sys
+from datetime import datetime, timedelta, timezone
+from uuid import UUID
+
+from sqlalchemy import text
+
+from apps.api.models import NotificationEvent, NotificationPreferences
+from apps.api.services import guardian_intelligence as gi
+from apps.api.services import notification_service as ns
+from apps.api.services import wealth_goals as goals
+from apps.api.services.effective_policy import bucket_findings, published_buckets
+from apps.api.services.launch_investment import lock_household, policy
+from apps.api.services.valuation import RecommendationUnavailable, load_valuation
+
+SOURCE = "portfolio"
+REMIND_AFTER = timedelta(days=7)
+RETRY_AFTER = timedelta(hours=6)
+# Must match ck_accounts_capital_bucket.
+PURPOSES = ("CORE", "EXPLORATION", "CASH_RESERVE", "RETIREMENT", "OTHER")
+
+
+def _accounts(session, hid):
+    return (
+        session.execute(
+            text(
+                "SELECT a.id,a.name,a.capital_bucket FROM accounts a JOIN portfolios p "
+                "ON p.id=a.portfolio_id WHERE p.household_id=:h ORDER BY a.name,a.id"
+            ),
+            {"h": hid},
+        )
+        .mappings()
+        .all()
+    )
+
+
+def _allocation(session, hid, now, active, skipped):
+    """Concentration and drift. Returns whether account purposes matter to the policy."""
+    both = ("concentration", "drift")
+    try:
+        version = policy(session, hid)
+    except RecommendationUnavailable:
+        skipped += [(k, "Publish an investment policy with your limits first.") for k in both]
+        return False
+    buckets = published_buckets(session, version.id)
+    valuation = load_valuation(
+        session,
+        hid,
+        now,
+        price_max_age=goals.TRACKING_PRICE_AGE,
+        cash_max_age=goals.TRACKING_CASH_AGE,
+    )
+    held = [e for e in valuation.entries if e["kind"] == "position"]
+    if not held or not valuation.analysis_ready:
+        reason = (
+            "No holdings recorded."
+            if not held
+            else "Some holdings use purchase cost, not market price."
+            if not valuation.reasons
+            else "Some prices, balances or exchange rates are missing or too old."
+        )
+        skipped += [(k, reason) for k in both]
+        return bool(buckets)
+    symbols = {str(e["asset_id"]): e.get("symbol") or e.get("name") for e in held}
+    for r in gi.evaluate_single_position_concentration(session, hid, str(version.id), valuation):
+        if r.exceeded:
+            aid = r.context["asset_id"]
+            active.append(
+                (
+                    "concentration",
+                    aid,
+                    f"{symbols[aid]} is {r.actual_value}% of your holdings, not counting cash. "
+                    f"The limit is {r.threshold_value}%.",
+                )
+            )
+    names = {b["bucket_name"] for b in buckets}
+    if not buckets:
+        skipped.append(("drift", "Your investment policy has no target mix."))
+    elif {e["capital_bucket"] for e in held} - names:
+        skipped.append(("drift", "Choose a purpose for each account below."))
+    else:
+        for detail in bucket_findings(valuation.entries, buckets):
+            active.append(("drift", detail.split(":")[0], detail + "."))
+    return bool(buckets)
+
+
+def evaluate(session, hid, progress, now):
+    """`progress` is wealth_goals.progress for the same household and time."""
+    active, skipped = [], []
+    uses_purposes = _allocation(session, hid, now, active, skipped)
+    goal, latest, performance = (progress[k] for k in ("goal", "latest", "performance"))
+    fresh = latest and now - datetime.fromisoformat(latest["as_of"]) <= goals.TRACKING_PRICE_AGE
+    if not progress["last_attempt"]:
+        skipped += [(k, "Record net worth first.") for k in ("drawdown", "goal")]
+    elif not fresh:
+        skipped += [(k, "There is no recent net worth.") for k in ("drawdown", "goal")]
+        active.append(
+            (
+                "data",
+                "net_worth",
+                "No complete net worth has been recorded in the last "
+                f"{goals.TRACKING_PRICE_AGE.days} days, so some checks are not running.",
+            )
+        )
+    elif not goal:
+        skipped += [(k, "Set a goal first.") for k in ("drawdown", "goal")]
+    else:
+        if progress["drawdown_exceeded"] is None:
+            skipped.append(("drawdown", performance["reasons"][0] + "."))
+        elif progress["drawdown_exceeded"]:
+            active.append(
+                (
+                    "drawdown",
+                    "portfolio",
+                    f"Your portfolio is {performance['current_drawdown_pct']}% below its peak. "
+                    f"You said you can accept {goal['max_drawdown_pct']}%. "
+                    "Check that every withdrawal is recorded.",
+                )
+            )
+        tracking = progress["tracking"]
+        if not tracking:
+            skipped.append(("goal", "The household currency changed. Save the goal again."))
+        elif tracking["status"] == "BEHIND":
+            active.append(
+                (
+                    "goal",
+                    "behind",
+                    "At your assumed return and monthly contribution, the goal is not reached "
+                    f"by {goal['target_date']}.",
+                )
+            )
+        elif tracking["status"] == "EXPIRED":
+            active.append(("goal", "expired", "The target date has passed."))
+    fosun = progress["fosun"]
+    if fosun["status"] in ("SYNC_FAILED", "UNRESOLVED"):
+        reason = fosun["error_code"] or "some holdings are not supported yet"
+        active.append(
+            (
+                "data",
+                "fosun",
+                f"The latest Fosun read was not saved ({reason}). Older data is kept.",
+            )
+        )
+    return {
+        "active": [{"kind": k, "key": key, "detail": detail} for k, key, detail in active],
+        "not_checked": [{"kind": k, "reason": reason} for k, reason in skipped],
+        "accounts": [
+            {"id": str(a["id"]), "name": a["name"], "purpose": a["capital_bucket"]}
+            for a in (_accounts(session, hid) if uses_purposes else [])
+        ],
+        "notifications": notification_state(session),
+    }
+
+
+def overview(session, hid, tz="UTC", now=None):
+    now = now or datetime.now(timezone.utc)
+    progress = goals.progress(session, hid, now, tz)
+    return {**progress, "alerts": evaluate(session, hid, progress, now)}
+
+
+def set_purpose(session, hid, account_id: UUID, purpose):
+    lock_household(session, hid)
+    account = next((a for a in _accounts(session, hid) if a["id"] == account_id), None)
+    if not account or purpose not in PURPOSES:
+        raise ValueError("Account or purpose not found")
+    session.execute(
+        text("UPDATE accounts SET capital_bucket=:p WHERE id=:i"), {"p": purpose, "i": account_id}
+    )
+    goals._audit(
+        session,
+        hid,
+        "wealth.account.purpose_set",
+        "Account",
+        account_id,
+        {"from": account["capital_bucket"], "to": purpose},
+    )
+    session.commit()
+    return {"id": str(account_id), "purpose": purpose}
+
+
+# ── Notifications: this Mac only, no amounts or holdings in the text ──
+
+
+def _allowed(prefs):
+    return bool(
+        prefs
+        and prefs.enabled
+        and (not prefs.enabled_sources or SOURCE in prefs.enabled_sources)
+        and (not prefs.enabled_severities or "warning" in prefs.enabled_severities)
+    )
+
+
+def notification_state(session):
+    prefs = session.query(NotificationPreferences).first()
+    return {
+        "supported": sys.platform == "darwin",
+        "enabled": _allowed(prefs),
+        "quiet_hours": f"{prefs.quiet_hours_start:%H:%M}-{prefs.quiet_hours_end:%H:%M}"
+        if prefs
+        else None,
+    }
+
+
+def set_notifications(session, enabled, tz):
+    prefs = ns.get_preferences(session)
+    sources, severities = prefs.enabled_sources or [], prefs.enabled_severities or []
+    if enabled:
+        # An empty list means "all", so it is left empty.
+        sources = sorted({*sources, SOURCE}) if sources else []
+        severities = sorted({*severities, "warning"}) if severities else []
+    ns.update_preferences(
+        session, tz=tz, enabled=enabled, enabled_sources=sources, enabled_severities=severities
+    )
+    return notification_state(session)
+
+
+def send_test():
+    if sys.platform != "darwin":
+        raise ValueError("Notifications need CompoundOS to run on a Mac")
+    try:
+        ns.send_macos_notification("CompoundOS", "Test: portfolio alerts will look like this.")
+    except Exception:
+        raise ValueError("macOS did not accept the notification") from None
+    return {"sent": True}
+
+
+class _Adapter:
+    def __init__(self, send):
+        self.send = send
+
+
+def notify(session, hid, now=None, send=None):
+    """Send each new problem once, then weekly while it lasts. Safe to call often."""
+    now = now or datetime.now(timezone.utc)
+    prefs = session.query(NotificationPreferences).first()
+    if not _allowed(prefs) or ns.is_quiet_hours(prefs, now):
+        return []
+    if send is None:
+        if sys.platform != "darwin":
+            return []
+        send = ns.send_macos_notification
+    active = overview(session, hid, prefs.timezone, now)["alerts"]["active"]
+    sent = []
+    for kind in dict.fromkeys(a["kind"] for a in active):
+        # A second holding over the limit is new; the same set again is not.
+        keys = "|".join(sorted(a["key"] for a in active if a["kind"] == kind))
+        entity = hashlib.sha256(keys.encode()).hexdigest()[:16]
+        fingerprint = ns.compute_fingerprint(SOURCE, kind, "warning", hid, entity)
+        recent = (
+            session.query(NotificationEvent)
+            .filter(
+                NotificationEvent.fingerprint == fingerprint,
+                (
+                    (NotificationEvent.delivery_status == "delivered")
+                    & (NotificationEvent.occurred_at > now - REMIND_AFTER)
+                )
+                | (
+                    (NotificationEvent.delivery_status == "failed")
+                    & (NotificationEvent.occurred_at > now - RETRY_AFTER)
+                ),
+            )
+            .first()
+        )
+        if recent:
+            continue
+        event = ns.dispatch_notification(
+            session,
+            SOURCE,
+            kind,
+            "warning",
+            household_id=hid,
+            entity_id=entity,
+            now=now,
+            adapter=_Adapter(send),
+        )
+        if event.delivery_status == "delivered":
+            sent.append(kind)
+    return sent

@@ -125,6 +125,48 @@ it("says when the latest Fosun read failed and older data is kept", async () => 
   );
 });
 
+const alerts: NonNullable<Progress["alerts"]> = {
+  active: [
+    { kind: "concentration", key: "a", detail: "ZZA is 70.00% of your holdings." },
+  ],
+  not_checked: [{ kind: "drift", reason: "Choose a purpose for each account below." }],
+  accounts: [{ id: "acc", name: "Synthetic", purpose: "OTHER" }],
+  notifications: { supported: true, enabled: false, quiet_hours: null },
+};
+
+it("lists alerts and the checks that did not run", async () => {
+  mock({ ...behind, alerts });
+  render(<GoalsClient />);
+  expect((await screen.findByLabelText("Active alerts")).textContent).toMatch(
+    /Too much in one holding.*70.00%/,
+  );
+  expect(screen.getByLabelText("Not checked").textContent).toMatch(
+    /Choose a purpose/,
+  );
+  expect(screen.queryByText(/Every check ran/)).toBeNull();
+});
+
+it("saves an account purpose and turns on notifications", async () => {
+  const calls = mock({ ...behind, alerts });
+  render(<GoalsClient />);
+  await userEvent.selectOptions(
+    await screen.findByLabelText("Synthetic"),
+    "CORE",
+  );
+  await screen.findByText("Account purpose saved.");
+  await userEvent.click(
+    screen.getByRole("button", { name: "Turn on Mac notifications" }),
+  );
+  await screen.findByText("Mac notifications are on.");
+  const posts = calls.mock.calls.filter(([, init]) => init?.method === "POST");
+  expect(posts.map(([url]) => String(url))).toEqual([
+    "/api/wealth/accounts/acc/purpose",
+    "/api/wealth/notifications",
+  ]);
+  expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ purpose: "CORE" });
+  expect(JSON.parse(String(posts[1][1]?.body)).enabled).toBe(true);
+});
+
 it("shows a readable server error", async () => {
   mock(base, {
     status: 422,

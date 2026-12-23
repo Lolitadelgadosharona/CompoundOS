@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import signal
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable, Literal
@@ -328,6 +329,9 @@ class StaleRunReaper:
 # ---------------------------------------------------------------------------
 
 
+ALERT_CHECK_SECONDS = 1800
+
+
 class OrchestrationWorker:
     """Standalone Worker with timeout enforcement and graceful shutdown."""
 
@@ -345,6 +349,7 @@ class OrchestrationWorker:
         self._executor = executor or TimeoutJobExecutor(database_url)
         self._reaper = reaper or StaleRunReaper(clock=self._clock)
         self._shutdown_flag = threading.Event()
+        self._next_alert_check = 0.0
         self._engine = create_engine(database_url, pool_pre_ping=True)
         self._session_factory = sessionmaker(bind=self._engine, expire_on_commit=False)
 
@@ -356,6 +361,7 @@ class OrchestrationWorker:
         while not self._shutdown_flag.is_set():
             try:
                 claimed = self._claim_and_execute()
+                self._check_portfolio_alerts()
                 if claimed == 0:
                     self._shutdown_flag.wait(timeout=self.poll_interval)
             except Exception:
@@ -363,6 +369,21 @@ class OrchestrationWorker:
                 self._shutdown_flag.wait(timeout=self.poll_interval)
         self._graceful_shutdown()
         logger.info("Worker %s stopped", self.worker_id)
+
+    def _check_portfolio_alerts(self) -> None:
+        """Separate from the daily job, so quiet hours delay an alert instead of losing it."""
+        if time.monotonic() < self._next_alert_check:
+            return
+        self._next_alert_check = time.monotonic() + ALERT_CHECK_SECONDS
+        from apps.api.services.portfolio_alerts import notify
+
+        with self._session_factory() as session:
+            try:
+                for hid in session.execute(text("SELECT id FROM household_profiles")).scalars():
+                    notify(session, hid)
+            except Exception:
+                session.rollback()
+                logger.exception("Portfolio alert check failed")
 
     def stop(self) -> None:
         self._shutdown_flag.set()

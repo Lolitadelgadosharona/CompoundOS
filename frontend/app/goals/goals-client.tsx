@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import AlertsPanel, { type Alerts } from "./alerts-panel";
 import ValueChart, { type HistoryPoint } from "./value-chart";
 
 type Goal = {
@@ -58,6 +59,7 @@ export type Progress = {
   drawdown_exceeded: boolean | null;
   history: HistoryPoint[];
   flows: Flow[];
+  alerts?: Alerts;
   fosun?: {
     status: string;
     last_sync: string | null;
@@ -336,6 +338,18 @@ export default function GoalsClient() {
               </details>
             )}
           </section>
+          {data.alerts && (
+            <AlertsPanel
+              alerts={data.alerts}
+              busy={busy}
+              post={(path, body, done) =>
+                void act(async () => {
+                  await api(path, "POST", body);
+                  return done;
+                })
+              }
+            />
+          )}
           {goal && tracking && tracking.months_left > 0 && (
             <section className="panel">
               <h2>What it would take</h2>

@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from apps.api.models import NotificationEvent, NotificationPreferences
 
-ALLOWED_SOURCES = {"guardian", "committee", "automation", "backup", "health"}
+ALLOWED_SOURCES = {"guardian", "committee", "automation", "backup", "health", "portfolio"}
 ALLOWED_SEVERITIES = {"info", "warning", "critical"}
 CRITICAL = "critical"
 DEDUP_WINDOW_HOURS = 24
@@ -68,6 +68,28 @@ NOTIFICATION_TEMPLATES: dict[str, dict[str, dict[str, str]]] = {
         "run_failed": {
             "title": "Automation Run Failed",
             "body": "An automation run has failed. Review automation logs.",
+        },
+    },
+    "portfolio": {
+        "concentration": {
+            "title": "Portfolio alert",
+            "body": "A holding is above your limit. Open Goals in CompoundOS.",
+        },
+        "drift": {
+            "title": "Portfolio alert",
+            "body": "Your mix is outside its target range. Open Goals in CompoundOS.",
+        },
+        "drawdown": {
+            "title": "Portfolio alert",
+            "body": "The fall is larger than you said you can accept. Open Goals in CompoundOS.",
+        },
+        "goal": {
+            "title": "Goal alert",
+            "body": "You are behind your goal. Open Goals in CompoundOS.",
+        },
+        "data": {
+            "title": "Portfolio data problem",
+            "body": "Portfolio data is not up to date. Open Goals in CompoundOS.",
         },
     },
 }

@@ -1,5 +1,19 @@
 # Changelog
 
+## Portfolio alerts (2026-12-23)
+
+- Goals page alerts for concentration, drift, drawdown, goal pace and data
+  problems, using the published policy and the goal. No threshold was changed.
+  Where the policy sets no single-holding limit, the existing Guardian default
+  (20%) applies.
+- Checks that cannot run are shown with a reason instead of passing silently.
+- Local macOS notifications, off until the Owner turns them on. New problems are
+  sent once and repeated weekly; quiet hours delay them. No amounts or holdings.
+- An account's purpose (policy bucket) can be changed, with an audit record.
+- Behavior change: returns and drawdown now include complete totals that use
+  unverified prices, such as Fosun's, and say so. Recommendations stay blocked.
+- Migration `0040_portfolio_alerts` allows the `portfolio` notification source.
+
 ## Read-only Fosun connection (2026-12-22)
 
 - Reads accounts, cash and holdings from the official Fosun Wealth OpenAPI. A path

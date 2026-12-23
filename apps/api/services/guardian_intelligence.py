@@ -209,6 +209,7 @@ def evaluate_single_position_concentration(
                     detail=f"Asset {asset_id}: {pct}% (limit {threshold}%)",
                     actual_value=pct,
                     threshold_value=threshold,
+                    context={"asset_id": str(asset_id)},
                 )
             )
 

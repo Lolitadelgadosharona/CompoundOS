@@ -11,7 +11,9 @@ from sqlalchemy.orm import Session
 
 from apps.api.database import get_session
 from apps.api.routers.launch_v1 import guarded, household
+from apps.api.services import portfolio_alerts
 from apps.api.services import wealth_goals as svc
+from apps.api.services.orchestration_scheduling import validate_timezone
 
 router = APIRouter(prefix="/api/wealth", tags=["wealth-goals"])
 
@@ -35,11 +37,22 @@ class FlowRequest(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
+class PurposeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    purpose: Literal["CORE", "EXPLORATION", "CASH_RESERVE", "RETIREMENT", "OTHER"]
+
+
+class NotificationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+    timezone: str = Field(max_length=64)
+
+
 @router.get("/progress")
 def progress(
     tz: str = Query(default="UTC", max_length=64), session: Session = Depends(get_session)
 ):
-    return guarded(svc.progress, session, household(session), tz=tz)
+    return guarded(portfolio_alerts.overview, session, household(session), tz=tz)
 
 
 @router.post("/goal", status_code=201)
@@ -64,3 +77,25 @@ def flow(body: FlowRequest, session: Session = Depends(get_session)):
 @router.post("/flows/{flow_id}/void")
 def void(flow_id: UUID, session: Session = Depends(get_session)):
     return guarded(svc.void_flow, session, household(session), flow_id)
+
+
+@router.post("/accounts/{account_id}/purpose")
+def purpose(account_id: UUID, body: PurposeRequest, session: Session = Depends(get_session)):
+    """Which part of the policy mix an account belongs to. Moves no money."""
+    return guarded(
+        portfolio_alerts.set_purpose, session, household(session), account_id, body.purpose
+    )
+
+
+@router.post("/notifications")
+def notifications(body: NotificationRequest, session: Session = Depends(get_session)):
+    def save(session):
+        validate_timezone(body.timezone)
+        return portfolio_alerts.set_notifications(session, body.enabled, body.timezone)
+
+    return guarded(save, session)
+
+
+@router.post("/notifications/test")
+def notification_test(session: Session = Depends(get_session)):
+    return guarded(lambda _: portfolio_alerts.send_test(), session)

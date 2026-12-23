@@ -100,6 +100,19 @@ address. It uses the `compoundos` database on `127.0.0.1:5432`, not a Docker
 one, and never migrates by itself. Everything listens on `127.0.0.1` only,
 because development mode has no login. Stop it with Ctrl+C.
 
+### Portfolio alerts
+
+The Goals page (`/goals`) checks four things: one holding above your limit, a mix
+outside its target range, a fall larger than you accept, and falling behind the
+goal. It also warns when data is out of date. The limits are the ones in your
+published investment policy and your goal. A check that cannot run is listed with
+the reason.
+
+Turn on Mac notifications on the same page. The worker started by
+`scripts/start-local.sh` checks every 30 minutes, so notifications arrive only
+while it is running. They contain no amounts or holdings and go to no outside
+service. For fresh data, enable the daily net worth job on the Automation page.
+
 ### Connect Fosun (read-only)
 
 CompoundOS can read cash and holdings from the official Fosun Wealth OpenAPI. It
