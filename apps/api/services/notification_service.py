@@ -100,6 +100,71 @@ NOTIFICATION_TEMPLATES: dict[str, dict[str, dict[str, str]]] = {
 }
 
 
+# Sent to the Owner in Chinese. The history keeps the English text, which the web app
+# shows in either language, so frontend/lib/i18n/zh.json has the same translations.
+CHINESE = {
+    "CompoundOS Health Degraded": "CompoundOS 部分功能异常",
+    "Health check returned {overall}. Check the dashboard for details.": (
+        "系统检查结果：{}。请打开“系统状态”页查看。"
+    ),
+    "CompoundOS Unavailable": "CompoundOS 无法使用",
+    "Health check returned {overall}. Critical component failure.": (
+        "系统检查结果：{}。关键部分出现故障。"
+    ),
+    "Guardian Threshold Breach": "风险检查提醒",
+    "A Guardian threshold has been exceeded. Review the Guardian dashboard.": (
+        "有一项风险检查超过上限，请打开“风险检查”页查看。"
+    ),
+    "Backup Complete": "备份完成",
+    "Database backup completed successfully.": "数据库备份成功。",
+    "Backup Failed": "备份失败",
+    "Database backup failed. Review backup logs.": (
+        "数据库备份失败，请查看备份日志。"
+    ),
+    "Committee Session Complete": "AI 委员会已完成",
+    "AI Committee session finished. Review the Committee workspace.": (
+        "AI 委员会讨论已完成，请打开“AI 委员会”页查看。"
+    ),
+    "Automation Run Failed": "定时任务失败",
+    "An automation run has failed. Review automation logs.": (
+        "有一项定时任务运行失败，请打开“定时任务”页查看。"
+    ),
+    "Portfolio alert": "投资组合提醒",
+    "A holding is above your limit. Open Goals in CompoundOS.": (
+        "有持仓超过你的上限，请打开 CompoundOS 的“目标”页查看。"
+    ),
+    "Your mix is outside its target range. Open Goals in CompoundOS.": (
+        "资产比例偏离目标范围，请打开 CompoundOS 的“目标”页查看。"
+    ),
+    "The fall is larger than you said you can accept. Open Goals in CompoundOS.": (
+        "跌幅超过你能接受的上限，请打开 CompoundOS 的“目标”页查看。"
+    ),
+    "Goal alert": "目标提醒",
+    "You are behind your goal. Open Goals in CompoundOS.": (
+        "进度落后于目标，请打开 CompoundOS 的“目标”页查看。"
+    ),
+    "Portfolio data problem": "数据问题",
+    "Portfolio data is not up to date. Open Goals in CompoundOS.": (
+        "投资组合数据不是最新的，请打开 CompoundOS 的“目标”页查看。"
+    ),
+    "Test: portfolio alerts will look like this.": (
+        "测试：投资组合提醒会以这种形式显示。"
+    ),
+}
+HEALTH_WORDS = {"degraded": "部分异常", "unavailable": "不可用"}
+
+
+def to_chinese(message: str) -> str:
+    """Text without a translation is sent as it is, so that no alert is lost."""
+    if message in CHINESE:
+        return CHINESE[message]
+    for word, chinese in HEALTH_WORDS.items():
+        template = message.replace(f"returned {word}.", "returned {overall}.")
+        if template in CHINESE:
+            return CHINESE[template].replace("{}", chinese)
+    return message
+
+
 def dispatch_notification(
     session: Session,
     source: str,
@@ -416,7 +481,8 @@ def send_email(title: str, body: str) -> None:
 
 class ChannelAdapter:
     def send(self, title: str, body: str) -> None:
-        (send_email if delivery_channel() == "email" else send_macos_notification)(title, body)
+        send = send_email if delivery_channel() == "email" else send_macos_notification
+        send(to_chinese(title), to_chinese(body))
 
 
 def channel_adapter() -> ChannelAdapter | None:

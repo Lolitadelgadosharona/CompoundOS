@@ -214,3 +214,30 @@ def test_worker_checks_on_a_timer_and_survives_errors(db_session, setup, monkeyp
     worker._check_portfolio_alerts()
     assert seen == [hid, hid]
     worker._engine.dispose()
+
+
+def test_alerts_reach_the_owner_in_chinese(monkeypatch):
+    """Every template has Chinese, the same as the web app shows in the history."""
+    import json
+    from pathlib import Path
+
+    from apps.api.services import notification_service as ns
+
+    web = json.loads(Path("frontend/lib/i18n/zh.json").read_text(encoding="utf-8"))
+    sent = []
+    monkeypatch.setattr(ns, "delivery_channel", lambda: "mac")
+    monkeypatch.setattr(ns, "send_macos_notification", lambda *a: sent.append(a))
+    for events in ns.NOTIFICATION_TEMPLATES.values():
+        for word, template in events.items():
+            for text_ in template.values():
+                key = text_.replace("{overall}", "{}")
+                assert ns.CHINESE[text_] == web[key]
+            ns.ChannelAdapter().send(
+                template["title"], template["body"].format(overall=word)
+            )
+    assert sent
+    for title, body in sent:
+        assert any("\u4e00" <= c <= "\u9fff" for c in title), title
+        assert "{" not in body and any("\u4e00" <= c <= "\u9fff" for c in body), body
+    assert ns.to_chinese("Test: portfolio alerts will look like this.").startswith("测试")
+    assert ns.to_chinese("Something new") == "Something new"

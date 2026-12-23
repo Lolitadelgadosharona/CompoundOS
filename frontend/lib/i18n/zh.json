@@ -1317,5 +1317,20 @@
  "non-finite or negative amount; liabilities require explicit modeling": "金额无效或为负数，暂不支持负债",
  "transfer may be internal or new money": "这笔转账可能是内部划转，也可能是新资金",
  "amount or currency missing": "缺少金额或币种",
- "no exchange rate near that date": "那天前后没有汇率"
+ "no exchange rate near that date": "那天前后没有汇率",
+ "CompoundOS Health Degraded": "CompoundOS 部分功能异常",
+ "Health check returned {}. Check the dashboard for details.": "系统检查结果：{}。请打开“系统状态”页查看。",
+ "CompoundOS Unavailable": "CompoundOS 无法使用",
+ "Health check returned {}. Critical component failure.": "系统检查结果：{}。关键部分出现故障。",
+ "Guardian Threshold Breach": "风险检查提醒",
+ "A Guardian threshold has been exceeded. Review the Guardian dashboard.": "有一项风险检查超过上限，请打开“风险检查”页查看。",
+ "Backup Complete": "备份完成",
+ "Database backup completed successfully.": "数据库备份成功。",
+ "Backup Failed": "备份失败",
+ "Database backup failed. Review backup logs.": "数据库备份失败，请查看备份日志。",
+ "Committee Session Complete": "AI 委员会已完成",
+ "AI Committee session finished. Review the Committee workspace.": "AI 委员会讨论已完成，请打开“AI 委员会”页查看。",
+ "Automation Run Failed": "定时任务失败",
+ "An automation run has failed. Review automation logs.": "有一项定时任务运行失败，请打开“定时任务”页查看。",
+ "Test: portfolio alerts will look like this.": "测试：投资组合提醒会以这种形式显示。"
 }

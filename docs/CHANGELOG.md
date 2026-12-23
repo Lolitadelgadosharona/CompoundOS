@@ -8,7 +8,9 @@
   a custom JSX runtime swaps it in while rendering. A test fails when page text has no
   Chinese. Backend messages without Chinese are shown in English.
 - What the Owner types, fund and company names, and AI reports are not translated.
-  Mac and email alerts and the owner preview stay in English.
+  The owner preview stays in English.
+- Mac and email alerts are sent in Chinese. The notification history follows the
+  language chosen in the app.
 
 ## Worker shutdown (2026-12-23)
 
