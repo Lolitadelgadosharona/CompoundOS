@@ -23,7 +23,6 @@ from apps.api.services.orchestration_executor import (
     TimeoutJobExecutor,
 )
 from apps.api.services.orchestration_repository import (
-    GRACEFUL_SHUTDOWN_SECONDS,
     acquire_lease,
     advance_next_run_at,
     claim_due_schedules,
@@ -367,7 +366,8 @@ class OrchestrationWorker:
             except Exception:
                 logger.exception("Worker loop error")
                 self._shutdown_flag.wait(timeout=self.poll_interval)
-        self._graceful_shutdown()
+        # Jobs run inside the loop, so none is left here.
+        self._engine.dispose()
         logger.info("Worker %s stopped", self.worker_id)
 
     def _check_portfolio_alerts(self) -> None:
@@ -613,15 +613,7 @@ class OrchestrationWorker:
 
     def _handle_signal(self, signum: int, frame: Any) -> None:
         logger.info("Signal %d — graceful shutdown", signum)
-        self.stop()
+        # Not from here: this may interrupt a wait on the same flag, and setting it
+        # would then lock the worker up for good.
+        threading.Thread(target=self.stop).start()
 
-    def _graceful_shutdown(self) -> None:
-        logger.info("Graceful shutdown — waiting up to %ds", GRACEFUL_SHUTDOWN_SECONDS)
-        deadline = self._clock() + __import__("datetime").timedelta(
-            seconds=GRACEFUL_SHUTDOWN_SECONDS)
-        while self._clock() < deadline:
-            remaining = (deadline - self._clock()).total_seconds()
-            if remaining <= 0:
-                break
-            self._shutdown_flag.wait(timeout=min(1.0, remaining))
-        self._engine.dispose()

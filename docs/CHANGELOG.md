@@ -10,6 +10,12 @@
 - What the Owner types, fund and company names, and AI reports are not translated.
   Mac and email alerts and the owner preview stay in English.
 
+## Worker shutdown (2026-12-23)
+
+- Fixed: two stop signals close together, as Ctrl+C in `scripts/start-local.sh` sends,
+  could lock the worker so that it never stopped. It also no longer spins for 30
+  seconds after its last job.
+
 ## Overview page and navigation (2026-12-23)
 
 - The start page now shows net worth, goal progress, gain, fall from the peak, cash,

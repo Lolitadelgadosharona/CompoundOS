@@ -823,6 +823,36 @@ class TestGracefulShutdown:
         assert not proc.is_alive(), "Child must not be orphaned"
         assert proc.exitcode is not None, "Child must have exited"
 
+    def test_repeated_signals_stop_the_worker(self, postgres_engine) -> None:
+        """Ctrl+C sends SIGINT and SIGTERM together; the worker still ends, and soon."""
+        import signal
+        import subprocess
+        import sys
+
+        code = (
+            "import logging, sys; logging.basicConfig(level=logging.INFO)\n"
+            "from apps.api.services.orchestration_worker import OrchestrationWorker\n"
+            "OrchestrationWorker(sys.argv[1], poll_interval=0.001).start()"
+        )
+        proc = subprocess.Popen(
+            [sys.executable, "-c", code, _db_url(postgres_engine)],
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            for line in proc.stderr:
+                if "starting" in line:
+                    break
+            time.sleep(0.5)
+            for _ in range(20):
+                proc.send_signal(signal.SIGINT)
+                proc.send_signal(signal.SIGTERM)
+            assert proc.wait(timeout=10) == 0
+        finally:
+            proc.kill()
+            proc.wait()
+            proc.stderr.close()
+
     def test_shutdown_flag_no_new_claims(
         self, db_session: Session, postgres_engine,
     ) -> None:

@@ -19,7 +19,6 @@ from sqlalchemy.orm import Session
 LEASE_TTL_SECONDS = 60
 HEARTBEAT_INTERVAL_SECONDS = 15
 MAX_RUNTIME_SECONDS = 300
-GRACEFUL_SHUTDOWN_SECONDS = 30
 
 
 def _utc_now() -> datetime:

@@ -374,7 +374,7 @@ This ensures Guardian effects and Automation state are all-or-nothing.
 - LEASE_TTL_SECONDS = 60
 - HEARTBEAT_INTERVAL_SECONDS = 15
 - MAX_RUNTIME_SECONDS = 300
-- GRACEFUL_SHUTDOWN_SECONDS = 30
+- Shutdown: the running job finishes, then the worker stops at once
 
 ### Timeout and Crash Recovery
 
