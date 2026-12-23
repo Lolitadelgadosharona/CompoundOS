@@ -1,38 +1,31 @@
-# Production docker-compose.yml — CompoundOS V1
-# Services: API + PostgreSQL + Caddy reverse proxy
-# Usage: docker compose up -d
+# Production: use through scripts/cloud.sh, which always names this file.
+# Plain "docker compose up" would read compose.yaml, the local development setup.
+# Only Caddy is reachable from outside; it serves HTTPS and forwards to the rest.
+
+x-common: &common
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-app: &app
+  <<: *common
+  image: compoundos-app
+  cap_drop: [ALL]
+  env_file: [.env]
+  environment: &app-environment
+    ENVIRONMENT: production
+    DATABASE_URL: postgresql+psycopg://compoundos:${DB_PASSWORD:?required}@db:5432/compoundos
+    COMPOUNDOS_PUBLIC_ORIGIN: ${COMPOUNDOS_PUBLIC_ORIGIN:?Owner HTTPS origin required}
+    COMPOUNDOS_RUN_MIGRATIONS: "0"
+  depends_on:
+    db: { condition: service_healthy }
 
 services:
-  api:
-    build:
-      context: .
-      args:
-        GIT_SHA: ${GIT_SHA:?Exact commit SHA required}
-        BUILD_TIMESTAMP: ${BUILD_TIMESTAMP:?UTC timestamp required}
-        APP_VERSION: ${APP_VERSION:-0.2.0}
-    container_name: compoundos-api
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:8000:8000"
-    env_file:
-      - .env
-    environment:
-      - DATABASE_URL=postgresql+psycopg://compoundos:${DB_PASSWORD:?required}@db:5432/compoundos
-      - REDIS_URL=redis://redis:6379/0
-      - COMPOUNDOS_PUBLIC_ORIGIN=${COMPOUNDOS_PUBLIC_ORIGIN:?Owner HTTPS origin required}
-      - COMPOUNDOS_RUN_MIGRATIONS=0
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_started
-    volumes:
-      - ./backups:/app/backups:rw
-
   db:
+    <<: *common
     image: postgres:16-alpine
-    container_name: compoundos-db
-    restart: unless-stopped
     environment:
       POSTGRES_USER: compoundos
       POSTGRES_PASSWORD: ${DB_PASSWORD:?required}
@@ -41,39 +34,80 @@ services:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U compoundos"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 12
 
-  redis:
-    image: redis:7-alpine
-    container_name: compoundos-redis
-    restart: unless-stopped
+  api:
+    <<: *app
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:?Exact commit SHA required}
+        BUILD_TIMESTAMP: ${BUILD_TIMESTAMP:?UTC timestamp required}
+        APP_VERSION: ${APP_VERSION:-0.2.0}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Daily net worth, alerts and other schedules.
+  worker:
+    <<: *app
+    init: true
+    entrypoint: ["python", "-m", "apps.cli", "worker"]
+    healthcheck: { disable: true }
+    stop_grace_period: 40s
+
+  # One encrypted backup a day; a failed one is tried again after an hour.
+  backup:
+    <<: *app
+    init: true
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        while :; do
+        if python -m apps.cli backup /app/backups "$$COMPOUNDOS_BACKUP_AGE_RECIPIENT";
+        then sleep 86400; else sleep 3600; fi;
+        done
+    environment:
+      <<: *app-environment
+      COMPOUNDOS_BACKUP_AGE_RECIPIENT: ${COMPOUNDOS_BACKUP_AGE_RECIPIENT:?Backup public key required}
+    healthcheck: { disable: true }
+    # The readable dump exists only in memory, never on the server disk.
+    tmpfs: ["/tmp:mode=1777"]
     volumes:
-      - redisdata:/data
+      - backups:/app/backups
 
   web:
+    <<: *common
+    image: compoundos-web
+    cap_drop: [ALL]
     build:
       context: ./frontend
       args:
         GIT_SHA: ${GIT_SHA:?Exact commit SHA required}
         BUILD_TIMESTAMP: ${BUILD_TIMESTAMP:?UTC timestamp required}
         APP_VERSION: ${APP_VERSION:-0.2.0}
-    restart: unless-stopped
     environment:
       API_INTERNAL_URL: http://api:8000
+      COMPOUNDOS_PUBLIC_ORIGIN: ${COMPOUNDOS_PUBLIC_ORIGIN}
     depends_on:
-      - api
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/sign-in').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
   caddy:
+    <<: *common
     image: caddy:2-alpine
-    container_name: compoundos-caddy
-    restart: unless-stopped
     environment:
       CADDY_DOMAIN: ${CADDY_DOMAIN:?HTTPS domain required}
     depends_on:
-      - api
-      - web
+      web: { condition: service_healthy }
     ports:
       - "80:80"
       - "443:443"
@@ -84,6 +118,6 @@ services:
 
 volumes:
   pgdata:
-  redisdata:
+  backups:
   caddy_data:
   caddy_config:

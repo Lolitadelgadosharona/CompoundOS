@@ -33,7 +33,9 @@ ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production COMPOUNDOS_GIT_SHA=$GIT_SHA CO
 WORKDIR /app
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/.next ./.next
+COPY --from=builder --chown=node:node /app/.next ./.next
+
+USER node
 
 EXPOSE 3000
 

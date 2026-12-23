@@ -8,7 +8,6 @@ silence never means "fine" by accident.
 from __future__ import annotations
 
 import hashlib
-import sys
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -187,7 +186,7 @@ def set_purpose(session, hid, account_id: UUID, purpose):
     return {"id": str(account_id), "purpose": purpose}
 
 
-# ── Notifications: this Mac only, no amounts or holdings in the text ──
+# ── Notifications: this Mac or the Owner's email, no amounts or holdings in the text ──
 
 
 def _allowed(prefs):
@@ -202,7 +201,7 @@ def _allowed(prefs):
 def notification_state(session):
     prefs = session.query(NotificationPreferences).first()
     return {
-        "supported": sys.platform == "darwin",
+        "channel": ns.delivery_channel(),
         "enabled": _allowed(prefs),
         "quiet_hours": f"{prefs.quiet_hours_start:%H:%M}-{prefs.quiet_hours_end:%H:%M}"
         if prefs
@@ -224,12 +223,16 @@ def set_notifications(session, enabled, tz):
 
 
 def send_test():
-    if sys.platform != "darwin":
-        raise ValueError("Notifications need CompoundOS to run on a Mac")
+    adapter = ns.channel_adapter()
+    if not adapter:
+        raise ValueError("Notifications need a Mac, or email settings on a server")
     try:
-        ns.send_macos_notification("CompoundOS", "Test: portfolio alerts will look like this.")
+        adapter.send("CompoundOS", "Test: portfolio alerts will look like this.")
     except Exception:
-        raise ValueError("macOS did not accept the notification") from None
+        raise ValueError(
+            "The notification was not accepted. Check the email settings on the server, "
+            "or notification permission on the Mac"
+        ) from None
     return {"sent": True}
 
 
@@ -245,9 +248,10 @@ def notify(session, hid, now=None, send=None):
     if not _allowed(prefs) or ns.is_quiet_hours(prefs, now):
         return []
     if send is None:
-        if sys.platform != "darwin":
+        adapter = ns.channel_adapter()
+        if not adapter:
             return []
-        send = ns.send_macos_notification
+        send = adapter.send
     active = overview(session, hid, prefs.timezone, now)["alerts"]["active"]
     sent = []
     for kind in dict.fromkeys(a["kind"] for a in active):

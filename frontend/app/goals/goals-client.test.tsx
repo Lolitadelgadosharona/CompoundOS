@@ -131,7 +131,7 @@ const alerts: NonNullable<Progress["alerts"]> = {
   ],
   not_checked: [{ kind: "drift", reason: "Choose a purpose for each account below." }],
   accounts: [{ id: "acc", name: "Synthetic", purpose: "OTHER" }],
-  notifications: { supported: true, enabled: false, quiet_hours: null },
+  notifications: { channel: "mac", enabled: false, quiet_hours: null },
 };
 
 it("lists alerts and the checks that did not run", async () => {

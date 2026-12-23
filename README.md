@@ -4,9 +4,10 @@ CompoundOS is a personal, local AI Family Office and Wealth Operating System.
 Sprint 006 adds the AI Investment Committee: multi-perspective decision support
 with deterministic evidence, provider abstraction, and mandatory Owner confirmation.
 
-> **Local-only security boundary:** This build is for local, single-user
-> development only. It has no authentication and must not be exposed to the
-> public internet.
+> **Security boundary:** On your computer CompoundOS has no login and listens on
+> 127.0.0.1 only. Never expose that setup to the internet. To use it from
+> elsewhere, follow [the server guide](docs/DEPLOYMENT_RUNBOOK.md), which adds
+> HTTPS, sign-in and encrypted backups.
 
 ## Current Scope
 

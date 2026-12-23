@@ -7,10 +7,13 @@ Break-glass restore to production is NOT implemented here.
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 from pathlib import Path
 
 from sqlalchemy import create_engine, text
+
+from apps.api.services.health_service import EXPECTED_MIGRATION_HEAD
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Constants
@@ -20,9 +23,9 @@ RESTORE_DB_TEMPLATE = "compoundos_restore_test_{suffix}"
 REQUIRED_TABLES = frozenset({
     "household_profiles", "audit_events",
     "investment_policies", "investment_policy_drafts",
-    "investment_policy_versions", "investment_policy_allocations",
+    "investment_policy_versions", "investment_policy_version_allocations",
     "decisions", "decision_drafts", "decision_confirmed_snapshots",
-    "decision_corrections", "portfolio_snapshots", "portfolio_holdings",
+    "decision_corrections", "portfolio_snapshots", "accounts", "positions",
     "guardian_checks", "guardian_events",
     "job_definitions", "schedules", "runs", "attempts", "leases",
     "committee_sessions", "committee_evidence_items",
@@ -36,7 +39,7 @@ REQUIRED_TABLES = frozenset({
 
 def restore_and_verify(
     backup_path: str,
-    age_recipient: str,
+    identity: str,
     db_host: str = "127.0.0.1",
     db_user: str = "compoundos",
     db_password: str = "local-development-only",
@@ -59,18 +62,20 @@ def restore_and_verify(
         tmp_dump = Path(backup_path + ".restore.tmp")
         try:
             r = subprocess.run(
-                ["age", "--decrypt", "-o", str(tmp_dump), backup_path],
+                ["age", "--decrypt", "-i", identity, "-o", str(tmp_dump), backup_path],
                 capture_output=True, text=True, timeout=60,
             )
             if r.returncode != 0:
                 return f"Decrypt failed: {r.stderr[:200]}"
 
             # Step 3: Restore
-            db_url = f"postgresql://{db_user}:{db_password}@{db_host}:{db_port}/{test_db}"
+            db_url = f"postgresql+psycopg://{db_user}:{db_password}@{db_host}:{db_port}/{test_db}"
+            address = f"postgresql://{db_user}@{db_host}:{db_port}/{test_db}"
             r2 = subprocess.run(
-                ["pg_restore", "--dbname", db_url, "--no-owner", "--no-privileges",
+                ["pg_restore", "--dbname", address, "--no-owner", "--no-privileges",
                  "--single-transaction", str(tmp_dump)],
                 capture_output=True, text=True, timeout=120,
+                env={**os.environ, "PGPASSWORD": db_password},
             )
             if r2.returncode != 0:
                 return f"pg_restore failed: {r2.stderr[:200]}"
@@ -91,9 +96,10 @@ def restore_and_verify(
                 head = conn.execute(text(
                     "SELECT version_num FROM alembic_version"
                 )).scalar()
-                if not head or not head.startswith("001"):
+                if head != EXPECTED_MIGRATION_HEAD:
                     return f"Unexpected migration head: {head}"
 
+            engine.dispose()
             # Cleanup
             _drop_if_exists(test_db, db_host, db_user, db_password, db_port)
             return None
@@ -123,7 +129,7 @@ def _drop_if_exists(
     db_name: str,
     host: str, user: str, password: str, port: int,
 ) -> None:
-    maint_url = f"postgresql://{user}:{password}@{host}:{port}/postgres"
+    maint_url = f"postgresql+psycopg://{user}:{password}@{host}:{port}/postgres"
     engine = create_engine(maint_url, isolation_level="AUTOCOMMIT")
     with engine.connect() as conn:
         conn.execute(text(
@@ -136,7 +142,7 @@ def _create_db(
     db_name: str,
     host: str, user: str, password: str, port: int,
 ) -> None:
-    maint_url = f"postgresql://{user}:{password}@{host}:{port}/postgres"
+    maint_url = f"postgresql+psycopg://{user}:{password}@{host}:{port}/postgres"
     engine = create_engine(maint_url, isolation_level="AUTOCOMMIT")
     with engine.connect() as conn:
         conn.execute(text(

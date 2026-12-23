@@ -1,5 +1,19 @@
 # Changelog
 
+## Server deployment (2026-12-23)
+
+- `scripts/cloud.sh` sets up, deploys, updates, backs up and restores CompoundOS on
+  a server. See `docs/DEPLOYMENT_RUNBOOK.md`.
+- The production stack now runs the worker and a daily encrypted backup, runs as an
+  unprivileged user, exposes only HTTPS, and no longer starts Redis, which was unused.
+- `/sign-in` page that works with password managers. On a server, visitors without a
+  session are sent there.
+- Portfolio and backup-failure alerts can be sent by email.
+- Fixed: encrypted backups could not succeed (wrong database address, and checking
+  them needed the private key), retention looked for files under the wrong name, and
+  the restore check only accepted very old database versions.
+- Fixed: `/health` showed raw data instead of the health page behind Caddy.
+
 ## Rebalancing and growth ideas (2026-12-23)
 
 - `/ideas`: rebalancing arithmetic on the Owner's targets, with a new-money-only

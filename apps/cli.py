@@ -2,7 +2,7 @@ r"""Sprint 007 Slice A — Manual backup/export/verify CLI.
 
 Usage:
   python -m apps.cli backup <dest_dir> <age_recipient>
-  python -m apps.cli verify <backup_path> <age_recipient>
+  python -m apps.cli verify <backup_path> <age_private_key_file>
   python -m apps.cli export <entity_type> <format> [household_id]
   python -m apps.cli retention
   python -m apps.cli worker
@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 from uuid import UUID
 
+from apps.api.config import get_database_url
 from apps.api.database import get_session
 from apps.api.services import backup_service, export_service, retention_service
 from apps.api.services.restore_verification import restore_and_verify
@@ -34,8 +35,7 @@ def main() -> None:
         dest, recipient = sys.argv[2], sys.argv[3]
         session = next(get_session())
         try:
-            db_url = __import__("apps.api.config").get_database_url()  # noqa: E501
-            record = backup_service.run_backup(session, dest, recipient, db_url)
+            record = backup_service.run_backup(session, dest, recipient, get_database_url())
             print(f"Backup {record.status}: {record.id}")
             if record.status == "completed":
                 print(f"  SHA256: {record.sha256}")
@@ -43,17 +43,18 @@ def main() -> None:
                 retention_service.apply_retention(session)
             else:
                 print(f"  Error: {record.error_detail}")
+                sys.exit(1)
         finally:
             session.close()
 
     elif cmd == "verify":
         if len(sys.argv) != 4:
-            print("Usage: python -m apps.cli verify <backup_path> <age_recipient>")
+            print("Usage: python -m apps.cli verify <backup_path> <age_private_key_file>")
             return
-        path, recipient = sys.argv[2], sys.argv[3]
-        err = backup_service.verify_backup(path, recipient)
+        err = backup_service.verify_backup(sys.argv[2], sys.argv[3])
         if err:
             print(f"VERIFY FAILED: {err}")
+            sys.exit(1)
         else:
             print("VERIFY OK")
 
@@ -84,19 +85,23 @@ def main() -> None:
 
     elif cmd == "restore-verify":
         if len(sys.argv) != 4:
-            print("Usage: python -m apps.cli restore-verify <backup_path> <age_recipient>")
+            print("Usage: python -m apps.cli restore-verify <backup_path> <age_private_key_file>")
             return
-        path, recipient = sys.argv[2], sys.argv[3]
-        err = restore_and_verify(path, recipient)
+        from sqlalchemy.engine import make_url
+
+        db = make_url(get_database_url())
+        err = restore_and_verify(
+            sys.argv[2], sys.argv[3], db.host, db.username, db.password or "", db.port or 5432
+        )
         if err:
             print(f"RESTORE-VERIFY FAILED: {err}")
+            sys.exit(1)
         else:
             print("RESTORE-VERIFY OK")
 
     elif cmd == "worker":
         import logging
 
-        from apps.api.config import get_database_url
         from apps.api.services.orchestration_worker import OrchestrationWorker
 
         logging.basicConfig(level=logging.INFO)
@@ -120,10 +125,10 @@ def main() -> None:
 def _usage() -> None:
     print("CompoundOS Backup CLI")
     print("  python -m apps.cli backup <dest_dir> <age_recipient>")
-    print("  python -m apps.cli verify <backup_path> <age_recipient>")
+    print("  python -m apps.cli verify <backup_path> <age_private_key_file>")
     print("  python -m apps.cli export <entity_type> <format> [household_id]")
     print("  python -m apps.cli retention")
-    print("  python -m apps.cli restore-verify <backup_path> <age_recipient>")
+    print("  python -m apps.cli restore-verify <backup_path> <age_private_key_file>")
     print("  python -m apps.cli worker             # Run enabled schedules")
     print("  python -m apps.cli fosun-keygen       # Create your Fosun API key pair")
     print("  python -m apps.cli fosun-connect      # Save Fosun API details, then sync")

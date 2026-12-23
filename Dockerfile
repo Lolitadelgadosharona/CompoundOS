@@ -1,22 +1,23 @@
-# Production Dockerfile — CompoundOS V1
-# Multi-stage build: lightweight final image, no dev deps.
-
+# Production image: API, scheduled-job worker and encrypted backups.
 FROM python:3.11-slim-bookworm AS builder
 
 WORKDIR /app
 COPY requirements.lock .
-RUN pip install --no-cache-dir --user -r requirements.lock
+RUN python -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir -r requirements.lock
 
 FROM python:3.11-slim-bookworm
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq-dev curl \
+# pg_dump must not be older than the PostgreSQL 16 server, and Debian 12 ships 15.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends age ca-certificates curl postgresql-common \
+    && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+    && apt-get install -y --no-install-recommends postgresql-client-16 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-COPY --from=builder /root/.local /root/.local
-ENV PATH=/root/.local/bin:$PATH
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 
 ARG GIT_SHA
 ARG BUILD_TIMESTAMP
@@ -29,6 +30,10 @@ COPY migrations ./migrations
 COPY alembic.ini ./alembic.ini
 COPY scripts/entrypoint.sh ./scripts/entrypoint.sh
 
+# The backups folder is created here so a new volume belongs to this user.
+RUN useradd --create-home --uid 10001 app && install -d -o app -g app -m 0700 /app/backups
+USER app
+
 # Production defaults
 ENV ENVIRONMENT=production
 ENV HOST=0.0.0.0
@@ -40,6 +45,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 
 EXPOSE 8000
 
-# Migration-on-startup entrypoint (alembic upgrade head → uvicorn).
-# Fails closed if the migration fails.
+# Starts uvicorn. Migrates first only with COMPOUNDOS_RUN_MIGRATIONS=1.
 ENTRYPOINT ["/bin/sh", "scripts/entrypoint.sh"]

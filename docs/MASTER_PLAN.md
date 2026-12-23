@@ -766,3 +766,5 @@ MC/optimizer后置。DeepSeek与生产market使用/留存授权未确认，不�
 - 2026-12-23: Owner authorized portfolio alerts on existing policy and goal limits.
 - 2026-12-23: Owner authorized rebalancing calculations and a US growth research
   screen. Both are advisory displays with no order capability.
+- 2026-12-23: Owner authorized preparing a single-Owner server deployment with
+  HTTPS, sign-in, encrypted backups and email alerts.

@@ -1,12 +1,16 @@
 # Same-origin Owner UI and API. Set CADDY_DOMAIN and COMPOUNDOS_PUBLIC_ORIGIN consistently.
 {$CADDY_DOMAIN:localhost} {
-    @backend path /api/* /health /static/* /dashboard /memo/* /learning /settings/*
+    # /health is a page of the web app; the machine-readable check is /api/health.
+    @backend path /api/* /static/* /dashboard /memo/* /learning /settings/*
     reverse_proxy @backend api:8000
     reverse_proxy web:3000
     encode gzip
     header {
+        Strict-Transport-Security max-age=31536000
         X-Content-Type-Options nosniff
         X-Frame-Options DENY
+        X-Robots-Tag noindex
         Referrer-Policy strict-origin-when-cross-origin
+        -Server
     }
 }

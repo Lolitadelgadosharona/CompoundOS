@@ -5,7 +5,7 @@ export type Alerts = {
   not_checked: { kind: string; reason: string }[];
   accounts: { id: string; name: string; purpose: string }[];
   notifications: {
-    supported: boolean;
+    channel: "email" | "mac" | null;
     enabled: boolean;
     quiet_hours: string | null;
   };
@@ -36,6 +36,8 @@ export default function AlertsPanel({
   post: (path: string, body: unknown, done: string) => void;
 }>) {
   const { active, not_checked, accounts, notifications } = alerts;
+  const email = notifications.channel === "email";
+  const name = email ? "Email alerts" : "Mac notifications";
   return (
     <section className="panel">
       <h2>Alerts</h2>
@@ -99,7 +101,7 @@ export default function AlertsPanel({
           ))}
         </details>
       )}
-      {notifications.supported ? (
+      {notifications.channel ? (
         <>
           <button
             disabled={busy}
@@ -111,14 +113,14 @@ export default function AlertsPanel({
                   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
                 },
                 notifications.enabled
-                  ? "Mac notifications are off."
-                  : "Mac notifications are on.",
+                  ? `${name} are off.`
+                  : `${name} are on.`,
               )
             }
           >
             {notifications.enabled
-              ? "Turn off Mac notifications"
-              : "Turn on Mac notifications"}
+              ? `Turn off ${name}`
+              : `Turn on ${name}`}
           </button>{" "}
           <button
             disabled={busy}
@@ -126,7 +128,9 @@ export default function AlertsPanel({
               post(
                 "notifications/test",
                 {},
-                "Test sent. If nothing appeared, allow notifications for Script Editor in System Settings.",
+                email
+                  ? "Test sent. If it does not arrive, look in your spam folder."
+                  : "Test sent. If nothing appeared, allow notifications for Script Editor in System Settings.",
               )
             }
           >
@@ -134,14 +138,17 @@ export default function AlertsPanel({
           </button>
           {notifications.enabled && (
             <p>
-              Sent while CompoundOS is running on this Mac, except{" "}
-              {notifications.quiet_hours}. An alert that lasts is repeated once
+              Sent while CompoundOS is running{email ? "" : " on this Mac"},
+              except {notifications.quiet_hours}. An alert that lasts is repeated once
               a week.
             </p>
           )}
         </>
       ) : (
-        <p>Notifications need CompoundOS to run on a Mac.</p>
+        <p>
+          Notifications need CompoundOS to run on a Mac, or email settings on
+          the server.
+        </p>
       )}
     </section>
   );

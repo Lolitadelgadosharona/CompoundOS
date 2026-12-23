@@ -1,180 +1,97 @@
-# CompoundOS — MVP Deployment Runbook
+# Run CompoundOS on a server
 
-This runbook takes a fresh VPS to a fully operational CompoundOS
-deployment. Follow the steps in order; each step is verifiable.
+This is the only current deployment guide. `scripts/cloud.sh` does the work; it always
+uses `docker-compose.yml`. Do not run plain `docker compose up` on a server: that reads
+`compose.yaml`, the local development setup.
 
----
+What runs: the web app, API, worker (daily net worth and alerts), database, one encrypted
+backup a day, and Caddy, which provides HTTPS. Only Caddy accepts connections from outside.
 
-## 1. VPS prerequisites
+## 1. What you need
 
-- A Linux VPS (Ubuntu 22.04 LTS recommended) with ≥ 2 GB RAM, ≥ 20 GB disk.
-- A domain name pointed at the VPS (for the Caddy HTTPS reverse proxy).
-- SSH access as a non-root user with sudo.
-- Ports 80 and 443 reachable from the internet.
+- A server with Ubuntu 24.04, 2 CPUs, **4 GB memory** and 40 GB disk, with a fixed IP address.
+  Building the web app can run out of memory on 2 GB.
+- A domain. Add an `A` record that points to the server's IP address.
+- In the provider's firewall, allow only TCP 22 (SSH, from your own IP if it is fixed),
+  80 and 443. Turn on automatic server snapshots if offered.
 
-## 2. Docker installation
-
-Install Docker Engine + the Compose plugin:
+## 2. Make the backup key on your Mac
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl
-curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker "$USER"
-# log out and back in so the group takes effect
-docker --version && docker compose version
+brew install age
+```
+```bash
+mkdir -p ~/.compoundos && age-keygen -o ~/.compoundos/backup-key.txt
 ```
 
-## 3. Repository setup
+It prints a public key that starts with `age1`. Only that goes to the server. Save a copy of
+`backup-key.txt` in your password manager. **Without it, no backup can be opened.**
+
+## 3. Install on the server
+
+Sign in with SSH as a user with `sudo`, then install Docker from its official packages:
+<https://docs.docker.com/engine/install/ubuntu/>. Then:
 
 ```bash
-git clone https://github.com/Lolitadelgadosharona/CompoundOS.git
+git clone --branch claude/v1-trunk https://github.com/Lolitadelgadosharona/CompoundOS.git
 cd CompoundOS
+scripts/cloud.sh setup
+scripts/cloud.sh deploy
+scripts/cloud.sh owner-key
 ```
 
-## 4. Environment configuration
+- `setup` asks for the domain, the public backup key and whether you accept using Yahoo
+  prices. It creates the database password and writes `.env`, readable only by you.
+- `deploy` builds, starts everything and checks the public address.
+- `owner-key` prints the key you sign in with, once. Save it in your password manager. Do
+  not paste it into a chat or an AI tool.
+
+Open `https://your-domain`, sign in, create the household profile, then publish the policy
+and enter accounts. On `/automation`, turn on the daily net worth schedule.
+
+## 4. Email alerts (optional)
+
+Fill in the `COMPOUNDOS_SMTP_…` lines and `COMPOUNDOS_ALERT_EMAIL` in `.env` on the server
+with an app password from your mail provider. Then run `scripts/cloud.sh deploy` and use
+"Turn on Email alerts" and "Send a test" on `/goals`. Messages contain no amounts or holdings.
+Some server providers block mail ports; if the test fails, ask them about port 587.
+
+## 5. Update
 
 ```bash
-cp .env.example .env
-# EDIT .env and set real values:
-#   DB_PASSWORD       — strong, unique postgres password
-#   ENVIRONMENT       — production
-#   ANTHROPIC_API_KEY — your Anthropic API key
-#   OPENAI_API_KEY    — your OpenAI API key
-#   AV_API_KEY        — your AlphaVantage API key
-#   CADDY_DOMAIN      — your domain (e.g. compoundos.example.com)
+git pull --ff-only && scripts/cloud.sh deploy
 ```
 
-Never commit `.env` (it is gitignored). Verify no secrets are tracked:
+When the database has to change, `deploy` asks first, stops the app, makes a backup, and
+only then updates. If it fails, the app stays stopped and the backup is there.
+
+## 6. Backups
+
+`scripts/cloud.sh status` shows the newest backup. Backups are kept for 7 days, 4 weeks and
+12 months, but on the same server. Copy one to your Mac every week:
 
 ```bash
-git status --short   # .env must NOT appear
+ssh USER@SERVER 'cd CompoundOS && scripts/cloud.sh latest-backup' > ~/.compoundos/backups/cloud-$(date +%Y%m%d).age
 ```
 
-## 5. Docker compose startup
+Test that it opens and restores into a temporary database on your Mac, which is then removed:
 
 ```bash
-docker compose up -d --build
-docker compose ps          # api, db, redis, caddy all "Up"
+.venv/bin/python -m apps.cli restore-verify ~/.compoundos/backups/cloud-YYYYMMDD.age ~/.compoundos/backup-key.txt
 ```
 
-The API entrypoint runs `alembic upgrade head` automatically before
-starting (see §6).
+## 7. Restore
 
-## 6. Migration flow
-
-Migrations run automatically at container start (via `scripts/entrypoint.sh`).
-Verify the schema is at the expected head:
+On a **new, empty** server: do steps 1 and 3 but skip `owner-key`; the backup holds your
+key. Then, from your Mac, send the decrypted backup straight into the database:
 
 ```bash
-docker compose logs api | grep -i migration
-# or check the readiness endpoint (§10)
+age --decrypt -i ~/.compoundos/backup-key.txt BACKUP.age | ssh USER@SERVER 'cd CompoundOS && scripts/cloud.sh restore'
 ```
 
-If a migration fails, the API container exits non-zero (fail-closed) and
-does NOT start — fix the error and restart with `docker compose up -d`.
+`restore` refuses to run if the database already has a household.
 
-Manual migration (rarely needed):
+## Not on the server yet
 
-```bash
-docker compose run --rm api alembic upgrade head
-```
-
-## 7. Owner key bootstrap
-
-Create the FIRST Owner API key (works only when no key exists yet):
-
-```bash
-docker compose run --rm api python -m apps.api.bootstrap_key
-```
-
-Copy the printed key immediately — it is shown exactly once. Store it
-securely; use it in the `X-API-Key` header for all subsequent calls.
-
-Additional keys (after the first) are created via:
-
-```bash
-curl -X POST http://127.0.0.1:8000/api/auth/keys?label=ops \
-     -H "X-API-Key: $OWNER_KEY"
-```
-
-## 8. Household creation
-
-Create the singleton household profile (required before research):
-
-```bash
-curl -X POST http://127.0.0.1:8000/api/household \
-     -H "Content-Type: application/json" \
-     -H "X-API-Key: $OWNER_KEY" \
-     -d '{"household_name":"Family Office","base_currency":"USD"}'
-```
-
-## 9. Prompt approval
-
-Prompt templates are seeded as DRAFT and must be Owner-approved before
-research can run. List drafts and approve each:
-
-```bash
-curl http://127.0.0.1:8000/api/prompts -H "X-API-Key: $OWNER_KEY"
-# for each prompt id in the list:
-curl -X POST http://127.0.0.1:8000/api/prompts/<ID>/approve \
-     -H "X-API-Key: $OWNER_KEY"
-```
-
-## 10. Readiness verification
-
-Confirm the system reports READY:
-
-```bash
-curl http://127.0.0.1:8000/api/setup/status -H "X-API-Key: $OWNER_KEY"
-```
-
-Expected: `{"overall":"ready","remaining_steps":[]}`. If `pending`,
-follow the listed `remaining_steps` until READY. The dashboard
-(`https://<CADDY_DOMAIN>/setup`) shows the same checklist.
-
-## 11. Backup configuration
-
-Backups write to `./backups` (bind-mounted into the API container),
-encrypted with `age`, then verified. Schedule daily backups:
-
-```bash
-# create a host cron (runs at 02:00 daily)
-echo '0 2 * * * cd /path/to/CompoundOS && ./scripts/backup.sh' | crontab -
-```
-
-Or trigger manually via the backup endpoint:
-
-```bash
-curl -X POST http://127.0.0.1:8000/api/backup \
-     -H "X-API-Key: $OWNER_KEY"
-```
-
-## 12. Restore drill
-
-Practice recovery before you need it:
-
-1. Locate the latest encrypted backup in `./backups`.
-2. Decrypt and restore into a scratch Postgres.
-3. Run `alembic upgrade head` against the restored DB.
-4. Verify via `/api/setup/status` that schema/owner/household are intact.
-
-The health endpoint reports restore-verification status:
-
-```bash
-curl http://127.0.0.1:8000/api/health/full -H "X-API-Key: $OWNER_KEY"
-```
-
----
-
-## Post-deploy checklist
-
-- [ ] `.env` populated (no placeholders)
-- [ ] `docker compose ps` — all services Up
-- [ ] Migrations applied (api logs)
-- [ ] First owner key created + stored
-- [ ] Household created
-- [ ] 7 prompts approved
-- [ ] `/api/setup/status` → ready
-- [ ] Backup cron scheduled
-- [ ] Restore drill completed
+- **Fosun import.** Its keys are stored in the macOS Keychain, so it runs only on a Mac.
+- **AI review.** It needs a DeepSeek key in `.env` (see `.env.example`).

@@ -68,7 +68,7 @@ async function api<T>(path: string, body?: unknown): Promise<T> {
   if (!response.ok)
     throw new Error(
       response.status === 401
-        ? "Sign in on the Investment workspace first."
+        ? "Your sign-in has ended. Open /sign-in to sign in again."
         : typeof result.detail === "string"
           ? result.detail
           : `Request failed (${response.status})`,

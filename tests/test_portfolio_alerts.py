@@ -178,7 +178,7 @@ def test_lasting_problem_repeats_weekly_and_failures_retry(db_session, setup):  
 
 @pytest.mark.postgres
 def test_notification_settings_api(api_client, db_session, setup, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(alerts.sys, "platform", "darwin")
+    monkeypatch.setattr(alerts.ns.sys, "platform", "darwin")
     messages = []
     monkeypatch.setattr(ns, "send_macos_notification", lambda *m: messages.append(m))
     path = "/api/wealth/notifications"

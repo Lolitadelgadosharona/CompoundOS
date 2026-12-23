@@ -60,3 +60,30 @@ class TestBootstrapKey:
     def test_no_environment_gate(self):
         content = (REPO_ROOT / "apps" / "api" / "bootstrap_key.py").read_text()
         assert "requires ENVIRONMENT" not in content
+
+
+class TestProductionStack:
+    COMPOSE = (REPO_ROOT / "docker-compose.yml").read_text()
+    SCRIPT = (REPO_ROOT / "scripts" / "cloud.sh").read_text()
+
+    def test_only_the_https_proxy_is_public(self):
+        import re
+
+        assert re.findall(r'- "([\d.:]+)"', self.COMPOSE) == ["80:80", "443:443"]
+
+    def test_runs_schedules_and_encrypted_backups(self):
+        assert '"apps.cli", "worker"' in self.COMPOSE
+        assert "apps.cli backup" in self.COMPOSE
+        assert "COMPOUNDOS_BACKUP_AGE_RECIPIENT:?" in self.COMPOSE
+
+    def test_login_is_on_and_migrations_are_explicit(self):
+        assert "ENVIRONMENT: production" in self.COMPOSE
+        web = self.COMPOSE[self.COMPOSE.index("  web:") :]
+        assert "COMPOUNDOS_PUBLIC_ORIGIN:" in web  # turns on the sign-in redirect
+        assert 'COMPOUNDOS_RUN_MIGRATIONS: "0"' in self.COMPOSE
+
+    def test_script_names_the_production_file_and_backs_up_before_migrating(self):
+        assert "docker compose -f docker-compose.yml" in self.SCRIPT
+        deploy = self.SCRIPT[self.SCRIPT.index("deploy() {") : self.SCRIPT.index("backup() {")]
+        assert deploy.index("backup || fail") < deploy.index("alembic upgrade head")
+        assert "umask 077" in self.SCRIPT

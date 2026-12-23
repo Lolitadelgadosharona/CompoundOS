@@ -89,7 +89,7 @@ async function api<T>(
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401)
-      throw new Error("Sign in on the Investment workspace first.");
+      throw new Error("Your sign-in has ended. Open /sign-in to sign in again.");
     const detail = result.detail;
     throw new Error(
       typeof detail === "string"

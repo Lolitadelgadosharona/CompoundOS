@@ -1,6 +1,6 @@
 """Sprint 007 Slice A — Backup service.
 
-PostgreSQL custom dump → age encryption → manifest → SHA256 → atomic write.
+PostgreSQL custom dump → read back → age encryption → SHA256 → atomic write.
 Fail closed if encryption not configured. Cloud-sync paths blocked.
 """
 
@@ -11,8 +11,10 @@ import os
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session
 
 from apps.api.config import get_database_url
@@ -32,12 +34,23 @@ MIN_FREE_SPACE_FACTOR = 2  # need 2× DB size free
 # ═══════════════════════════════════════════════════════════════════════════
 
 
+def libpq(db_url: str) -> tuple[str, dict[str, str]]:
+    """The address PostgreSQL's own tools accept. The password stays out of the process list."""
+    url = make_url(db_url)
+    env = {**os.environ, **({"PGPASSWORD": url.password} if url.password else {})}
+    address = URL.create(
+        "postgresql", url.username, host=url.host, port=url.port, database=url.database
+    )
+    return address.render_as_string(), env
+
+
 def get_db_size_bytes(db_url: str) -> int:
     """Estimate database size for disk-space pre-flight."""
+    address, env = libpq(db_url)
     result = subprocess.run(
-        ["psql", "-d", db_url, "-tAc",
+        ["psql", "-d", address, "-tAc",
          "SELECT pg_database_size(current_database())"],
-        capture_output=True, text=True, timeout=10,
+        capture_output=True, text=True, timeout=10, env=env,
     )
     return int(result.stdout.strip() or 0)
 
@@ -103,7 +116,7 @@ def run_backup(
     dest = Path(dest_dir)
 
     try:
-        # Phase 1: Dump + Encrypt (streaming, no plaintext on disk)
+        # Phase 1: Dump, read the dump back, encrypt
         record.status = "running"
         session.commit()
         encrypted_path = _do_dump_and_encrypt(db_url, dest, age_recipient, record)
@@ -115,11 +128,6 @@ def run_backup(
         # Phase 2: Hash (covers ciphertext for integrity verification)
         record.sha256 = _sha256_of(encrypted_path)
         session.commit()
-
-        # Phase 3: Verify
-        record.status = "verifying"
-        session.commit()
-        _do_verify(encrypted_path, age_recipient)
 
         # Success
         record.status = "completed"
@@ -152,7 +160,10 @@ def _maybe_notify_backup(*, record_id: str, status: str) -> None:
         from uuid import UUID
 
         from apps.api.database import SessionLocal
-        from apps.api.services.notification_service import dispatch_notification
+        from apps.api.services.notification_service import (
+            channel_adapter,
+            dispatch_notification,
+        )
         household_id = _resolve_household_id()
         if household_id is None:
             _log.warning("Backup notification skipped — no household found")
@@ -162,7 +173,9 @@ def _maybe_notify_backup(*, record_id: str, status: str) -> None:
             dispatch_notification(
                 ns, source="backup", event_type=event_type,
                 severity=severity, household_id=UUID(household_id),
-                entity_id=record_id,
+                # One warning a day while failures last, not one for each retry.
+                entity_id=record_id if status == "completed" else None,
+                adapter=channel_adapter(),
             )
         except Exception:
             ns.rollback()
@@ -190,9 +203,9 @@ def _resolve_household_id() -> str | None:
         s.close()
 
 
-def verify_backup(path: str, age_recipient: str) -> str | None:
-    """Verify an existing backup file. Returns error or None."""
-    return _do_verify(Path(path), age_recipient)
+def verify_backup(path: str, identity: str) -> str | None:
+    """Verify an existing backup with the Owner's private key file. Returns error or None."""
+    return _do_verify(Path(path), identity)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -219,37 +232,32 @@ def _create_record(
 def _do_dump_and_encrypt(
     db_url: str, dest: Path, age_recipient: str, record: BackupRecord,
 ) -> Path:
-    """Stream pg_dump stdout → age stdin → atomic write. No plaintext on disk."""
-    age_path = dest / f"{record.id}.age"
+    """Dump, prove the whole dump is readable, encrypt, then move it into place.
+
+    The server holds only the public key, so the dump is checked before it is encrypted.
+    The readable copy lives in a private temporary folder (in memory on the server).
+    """
+    age_path = Path(record.file_path)
     tmp_age = Path(str(age_path) + ".tmp")
-    try:
-        dump_proc = subprocess.Popen(
-            ["pg_dump", "--format=custom", "--dbname", db_url],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        )
-        encrypt_proc = subprocess.Popen(
-            ["age", "--encrypt", "-r", age_recipient, "-o", str(tmp_age)],
-            stdin=dump_proc.stdout, stderr=subprocess.PIPE,
-        )
-        if dump_proc.stdout is not None:
-            dump_proc.stdout.close()
+    address, env = libpq(db_url)
+    with TemporaryDirectory(prefix="compoundos-backup-") as folder:
+        dump = str(Path(folder) / "dump")
+        try:
+            _run(["pg_dump", "--format=custom", "--file", dump, "--dbname", address], 600, env)
+            _run(["pg_restore", "--file", os.devnull, dump], 600)
+            _run(["age", "--encrypt", "-r", age_recipient, "-o", str(tmp_age), dump], 120)
+            os.chmod(tmp_age, 0o600)
+            os.rename(tmp_age, age_path)
+            return age_path
+        finally:
+            tmp_age.unlink(missing_ok=True)
 
-        dump_stderr = dump_proc.stderr.read() if dump_proc.stderr else b""
-        dump_rc = dump_proc.wait(timeout=120)
-        if dump_rc != 0:
-            raise RuntimeError(f"pg_dump failed (rc={dump_rc}): {_sanitize_error(dump_stderr.decode(errors='replace'))}")  # noqa: E501
 
-        encrypt_stderr = encrypt_proc.stderr.read() if encrypt_proc.stderr else b""
-        encrypt_rc = encrypt_proc.wait(timeout=60)
-        if encrypt_rc != 0:
-            raise RuntimeError(f"age encrypt failed (rc={encrypt_rc}): {_sanitize_error(encrypt_stderr.decode(errors='replace'))}")  # noqa: E501
-
-        os.rename(str(tmp_age), str(age_path))
-        os.chmod(str(age_path), 0o600)
-        return age_path
-    finally:
-        if tmp_age.exists():
-            tmp_age.unlink()
+def _run(command: list[str], timeout: int, env: dict[str, str] | None = None) -> None:
+    done = subprocess.run(command, capture_output=True, timeout=timeout, env=env)
+    if done.returncode != 0:
+        detail = _sanitize_error(done.stderr.decode(errors="replace"))
+        raise RuntimeError(f"{command[0]} failed (rc={done.returncode}): {detail}")
 
 
 def _sha256_of(path: Path) -> str:
@@ -260,13 +268,13 @@ def _sha256_of(path: Path) -> str:
     return h.hexdigest()
 
 
-def _do_verify(backup_path: Path, age_recipient: str) -> str | None:
+def _do_verify(backup_path: Path, identity: str) -> str | None:
     """Decrypt + manifest check. Returns error or None."""
     tmp_dec = Path(str(backup_path) + ".verify.tmp")
     try:
         # Decrypt
         r = subprocess.run(
-            ["age", "--decrypt", "-o", str(tmp_dec), str(backup_path)],
+            ["age", "--decrypt", "-i", identity, "-o", str(tmp_dec), str(backup_path)],
             capture_output=True, text=True, timeout=30,
         )
         if r.returncode != 0:

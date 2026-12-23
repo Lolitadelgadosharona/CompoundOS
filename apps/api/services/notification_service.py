@@ -12,7 +12,12 @@ Changes:
 from __future__ import annotations
 
 import hashlib
+import os
+import smtplib
+import ssl
+import sys
 from datetime import datetime, time, timezone
+from email.message import EmailMessage
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -372,3 +377,47 @@ def send_macos_notification(title: str, body: str) -> None:
         ["osascript", "-e", _STATIC_SCRIPT, safe_title, safe_body],
         capture_output=True, timeout=10, check=True,
     )
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Delivery channel — email when configured (servers), otherwise macOS
+# ═══════════════════════════════════════════════════════════════════════════
+
+
+def delivery_channel() -> str | None:
+    if os.getenv("COMPOUNDOS_SMTP_HOST") and os.getenv("COMPOUNDOS_ALERT_EMAIL"):
+        return "email"
+    return "mac" if sys.platform == "darwin" else None
+
+
+def send_email(title: str, body: str) -> None:
+    """Send an approved template to the Owner. Always encrypted, always certificate-checked."""
+    recipient = os.environ["COMPOUNDOS_ALERT_EMAIL"]
+    host = os.environ["COMPOUNDOS_SMTP_HOST"]
+    port = int(os.getenv("COMPOUNDOS_SMTP_PORT") or 587)
+    user = os.getenv("COMPOUNDOS_SMTP_USER", "")
+    message = EmailMessage()
+    message["Subject"] = title[:100]
+    message["From"] = user if "@" in user else recipient
+    message["To"] = recipient
+    message.set_content(body[:200])
+    context = ssl.create_default_context()
+    if port == 465:
+        server = smtplib.SMTP_SSL(host, port, timeout=20, context=context)
+    else:
+        server = smtplib.SMTP(host, port, timeout=20)
+    with server:
+        if port != 465:
+            server.starttls(context=context)
+        if user:
+            server.login(user, os.getenv("COMPOUNDOS_SMTP_PASSWORD", ""))
+        server.send_message(message)
+
+
+class ChannelAdapter:
+    def send(self, title: str, body: str) -> None:
+        (send_email if delivery_channel() == "email" else send_macos_notification)(title, body)
+
+
+def channel_adapter() -> ChannelAdapter | None:
+    return ChannelAdapter() if delivery_channel() else None

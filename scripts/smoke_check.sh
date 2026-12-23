@@ -54,7 +54,7 @@ else
 fi
 
 # 4. Migration readiness (schema_at_head == true)
-if auth_curl "$BASE_URL/api/setup/status" 2>/dev/null | grep -q '"schema_at_head": true'; then
+if auth_curl "$BASE_URL/api/setup/status" 2>/dev/null | grep -q '"schema_at_head": *true'; then
     ok "migration at head (schema_at_head=true)"
 else
     bad "migration at head (schema_at_head=true)"
