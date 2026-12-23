@@ -162,6 +162,32 @@ class YahooPublicProvider:
             actual.provider_id, p, ccy, stamp, self.name, identity=identity_dimensions(actual)
         )
 
+    def history(self, provider_id):
+        """One year of daily closes, adjusted for splits and dividends."""
+        normalize_symbol(provider_id)
+        data = self._get(
+            "/v8/finance/chart/" + urlquote(provider_id, safe=""),
+            {"range": "1y", "interval": "1d", "events": "split"},
+        )
+        try:
+            result = data["chart"]["result"][0]
+            meta = result["meta"]
+            if meta["symbol"] != provider_id:
+                raise InstrumentUnavailable("QUOTE_IDENTITY_MISMATCH: provider symbol")
+            splits = (result.get("events") or {}).get("splits") or {}
+            return {
+                "currency": meta["currency"],
+                "price": Decimal(str(meta["regularMarketPrice"])),
+                "as_of": datetime.fromtimestamp(meta["regularMarketTime"], timezone.utc),
+                "first": datetime.fromtimestamp(result["timestamp"][0], timezone.utc),
+                "closes": result["indicators"]["adjclose"][0]["adjclose"],
+                "splits": [
+                    datetime.fromtimestamp(s["date"], timezone.utc) for s in splits.values()
+                ],
+            }
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise InstrumentUnavailable("Price history unavailable") from exc
+
     def fx(self, base, quote):
         if (
             not re.fullmatch("[A-Z]{3}", base)
@@ -219,6 +245,13 @@ def get_market_provider():
 
         return DemoProvider()
     return _configured_yahoo()
+
+
+def get_history(provider_id):
+    provider = get_market_provider()
+    if not hasattr(provider, "history"):
+        raise InstrumentUnavailable("Price history unavailable")
+    return provider.history(provider_id)
 
 
 def get_fx_provider():

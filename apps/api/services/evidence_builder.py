@@ -58,8 +58,11 @@ def build_evidence_packet(
     if snapshot:
         items.append(_portfolio_evidence(session, snapshot, committee_session.id))
 
-    guardian_items = _guardian_evidence(session, household_id, committee_session.id)
-    items.extend(guardian_items)
+    from apps.api.services.valuation import ai_restricted
+
+    # Guardian results are computed from every holding, so they are withheld too.
+    if not ai_restricted(session, household_id):
+        items.extend(_guardian_evidence(session, household_id, committee_session.id))
 
     decision_items = _decision_evidence(session, household_id, committee_session.id)
     items.extend(decision_items)
@@ -96,7 +99,7 @@ def _policy_evidence(
 ) -> CommitteeEvidenceItem:
     allocations = session.execute(
         text(
-            "SELECT asset_category, target_percentage"
+            "SELECT asset_class_name, target_percentage"
             " FROM investment_policy_version_allocations"
             " WHERE version_id = :vid"
             " ORDER BY sort_order",
@@ -107,7 +110,10 @@ def _policy_evidence(
         "objectives": policy.objectives,
         "time_horizon": policy.time_horizon,
         "version_number": policy.version_number,
-        "allocations": [dict(row._mapping) for row in allocations],
+        "allocations": [
+            {"asset_class_name": r.asset_class_name, "target_percentage": str(r.target_percentage)}
+            for r in allocations
+        ],
     }
     return _make_evidence(
         session_id=session_id,

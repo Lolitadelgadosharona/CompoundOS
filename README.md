@@ -113,6 +113,20 @@ Turn on Mac notifications on the same page. The worker started by
 while it is running. They contain no amounts or holdings and go to no outside
 service. For fresh data, enable the daily net worth job on the Automation page.
 
+### Rebalancing and growth ideas
+
+The `/ideas` page does two calculations. Neither uses AI or places orders.
+
+- **Rebalancing** compares holdings with the targets in the Investment workspace.
+  It shows how to correct drift with new money only, and what selling the excess
+  would look like. Taxes, fees and lot sizes are not counted.
+- **US growth companies** filters company filings from the SEC by sales growth,
+  size and profit. The rules are on the page and can be changed. It is a list to
+  research, not advice to buy.
+
+The SEC asks automated clients to give a contact address. Set
+`COMPOUNDOS_SEC_CONTACT` if you want to send one; nothing is sent by default.
+
 ### Connect Fosun (read-only)
 
 CompoundOS can read cash and holdings from the official Fosun Wealth OpenAPI. It
@@ -130,7 +144,9 @@ be given to AI tools, so the commands refuse to run inside an AI coding session.
 
 The private key is stored encrypted in `~/.compoundos/fosun`. Its passphrase and
 the API key are in the macOS Keychain. Fosun holdings are left out of everything
-sent to AI providers. Options, margin debt and short positions are not supported.
+sent to AI providers, and AI review of your portfolio is off while Fosun assets
+are included. Stock codes are looked up with the market data provider, without
+quantities or account details. Options, margin debt and short positions are not supported.
 
 ### Backend
 

@@ -321,12 +321,10 @@ def load_valuation(
     )
     quotes = {o["asset_id"]: o for o in observations}
     projected = []
+    result_time = as_of or datetime.now(timezone.utc)
     for original in positions:
         row = dict(original)
         q = quotes.get(row["asset_id"])
-        broker_priced = row["source"] == "fosun" and row["market_price"]
-        if q and broker_priced and row["observed_at"] > q["as_of"]:
-            q = None  # The broker's own price is newer; it stays marked as not verified.
         if q:
             from apps.api.models import Asset
             from apps.api.services.instrument_resolver import (
@@ -344,6 +342,16 @@ def load_valuation(
                 verified = verified and quote_ccy == instrument.currency
             except (ValueError, TypeError, KeyError):
                 pass
+            if (
+                row["source"] == "fosun"
+                and row["market_price"]
+                and row["observed_at"] > q["as_of"]
+                and not (verified and result_time - q["as_of"] <= price_max_age)
+            ):
+                # Without a current verified quote, the broker's newer price is the better
+                # record of value. It stays marked as not verified.
+                projected.append(row)
+                continue
             row.update(
                 identity_verified=verified,
                 quote_identity_verified=verified,
@@ -380,18 +388,44 @@ class RecommendationUnavailable(ValueError):
 AI_EXCLUDED_PROVIDERS = ("fosun",)
 
 
+def ai_restricted(session, household_id):
+    """True while any current holding or balance comes from a provider AI must not see."""
+    return bool(
+        session.execute(
+            text(
+                "SELECT 1 FROM accounts a JOIN portfolios p ON p.id=a.portfolio_id "
+                "WHERE p.household_id=:h AND a.provider=ANY(CAST(:x AS text[])) AND ("
+                "EXISTS(SELECT 1 FROM positions s WHERE s.account_id=a.id AND s.is_latest) OR "
+                "EXISTS(SELECT 1 FROM cash_balances c WHERE c.account_id=a.id AND c.is_latest)) "
+                "LIMIT 1"
+            ),
+            {"h": household_id, "x": list(AI_EXCLUDED_PROVIDERS)},
+        ).scalar()
+    )
+
+
+def require_ai_allowed(session, household_id):
+    """Call before any portfolio-derived evidence is prepared for or sent to an AI provider."""
+    if ai_restricted(session, household_id):
+        raise RecommendationUnavailable(
+            "AI review is off while Fosun assets are included: Fosun's terms restrict giving "
+            "account data to AI tools"
+        )
+
+
 def ai_portfolio_context(session, household_id):
     """The only portfolio data that may be sent to an AI provider.
 
-    Readiness comes from the full portfolio, so AI analysis stays blocked rather
-    than running on a partial view.
+    Readiness comes from the full portfolio, and is refused while any of it is
+    withheld, so AI analysis is blocked rather than run on a partial view.
     """
     shared = load_valuation(session, household_id, exclude_providers=AI_EXCLUDED_PROVIDERS)
     full = load_valuation(session, household_id, shared.as_of)
     return {
         **shared.contract(),
         "status": full.status,
-        "recommendation_ready": full.recommendation_ready,
+        "recommendation_ready": full.recommendation_ready
+        and not ai_restricted(session, household_id),
         "positions": [
             {
                 "symbol": e.get("symbol"),

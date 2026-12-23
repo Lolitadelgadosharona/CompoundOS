@@ -149,8 +149,12 @@ def execute_pipeline(run_id: UUID, symbol: str, household_id: UUID) -> None:
     session = SessionLocal()
     try:
         from apps.api.services.launch_investment import require_research_target
-        from apps.api.services.valuation import require_recommendation_ready
+        from apps.api.services.valuation import (
+            require_ai_allowed,
+            require_recommendation_ready,
+        )
 
+        require_ai_allowed(session, household_id)
         require_recommendation_ready(session, household_id)
         require_research_target(session, run_id)
         # Seed the default prompt templates (idempotent) so prompt

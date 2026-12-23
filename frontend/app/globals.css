@@ -204,9 +204,11 @@ button:disabled { cursor: wait; opacity: 0.65; }
 .goals table { border-collapse: collapse; margin-bottom: 1rem; width: 100%; }
 .goals th, .goals td { border-bottom: 1px solid var(--line); padding: 0.5rem 0.75rem 0.5rem 0; text-align: left; }
 .goal-table { max-height: 22rem; overflow: auto; }
+.goal-table-full { max-height: none; }
 .goal-form { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); margin-bottom: 1rem; }
 .goal-form label { align-content: start; display: grid; font-weight: 650; gap: 0.4rem; }
 .goal-form input, .goal-form select { background: var(--panel); border: 1px solid var(--line); border-radius: 0.45rem; font: inherit; min-width: 0; padding: 0.6rem; width: 100%; }
+.goal-form input[type="checkbox"] { height: 1.25rem; width: 1.25rem; }
 .goal-form small { color: var(--muted); font-weight: 400; }
 .goal-form button { align-self: end; }
 .goal-stats { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); margin: 0 0 1rem; }

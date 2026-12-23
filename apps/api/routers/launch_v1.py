@@ -16,7 +16,11 @@ from apps.api.services import launch_investment as svc
 from apps.api.services.backtest_boundary import availability as backtest_availability
 from apps.api.services.instrument_resolver import InstrumentUnavailable, canonical_asset
 from apps.api.services.launch_providers import get_instrument_provider
-from apps.api.services.valuation import RecommendationUnavailable, load_valuation
+from apps.api.services.valuation import (
+    RecommendationUnavailable,
+    load_valuation,
+    require_ai_allowed,
+)
 
 router = APIRouter(prefix="/api/investment", tags=["investment-v1"])
 
@@ -254,6 +258,8 @@ class CommitteeConsent(BaseModel):
 @router.post("/candidates/{cid}/committee")
 def committee(cid: UUID, body: CommitteeConsent, session: Session = Depends(get_session)):
     hid = household(session)
+    # Again at sending time: Fosun may have been connected after the preview.
+    guarded(require_ai_allowed, session, hid)
     row = guarded(svc.validate_candidate, session, hid, cid)
     if (
         not body.confirmation

@@ -1,5 +1,22 @@
 # Changelog
 
+## Rebalancing and growth ideas (2026-12-23)
+
+- `/ideas`: rebalancing arithmetic on the Owner's targets, with a new-money-only
+  option and a sell-and-buy option. Read-only; the default range is 5 points and
+  can be changed for each check. No policy or Guardian threshold was changed.
+- `/ideas`: US growth screen on SEC filings with visible, adjustable rules. Results
+  and rules are kept in an append-only history (`0041_growth_screens`).
+- Fosun holdings whose code, exchange and currency match the market data provider
+  now count as verified and use its quotes, so recommendations can run on them.
+  Others, such as A-shares reported in CNH, stay unverified.
+- AI review is now refused by an explicit rule while any Fosun asset is included.
+  Before, it was blocked only because Fosun prices were unverified. Guardian
+  summaries are withheld from AI committee evidence in the same case.
+- Fixed: quotes newer than the start of a refresh were rejected as future data,
+  which could drop live US prices during trading hours.
+- Fixed: AI committee evidence failed for any household with a published policy.
+
 ## Portfolio alerts (2026-12-23)
 
 - Goals page alerts for concentration, drift, drawdown, goal pace and data

@@ -764,3 +764,5 @@ MC/optimizer后置。DeepSeek与生产market使用/留存授权未确认，不�
 - 2026-12-22: Owner authorized a read-only Fosun OpenAPI connection. No order
   capability is included, and Fosun data must not be given to AI providers.
 - 2026-12-23: Owner authorized portfolio alerts on existing policy and goal limits.
+- 2026-12-23: Owner authorized rebalancing calculations and a US growth research
+  screen. Both are advisory displays with no order capability.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -11,13 +12,24 @@ from sqlalchemy import select, text
 
 from apps.api.models import Account, Asset, CashBalance, Position
 from apps.api.repositories.portfolios import get_portfolio
-from apps.api.services import fosun_config
+from apps.api.services import fosun_config, launch_providers
 from apps.api.services.fosun_adapter import FosunReader
 from apps.api.services.fosun_config import FosunUnavailable
-from apps.api.services.instrument_resolver import ledger_identity
+from apps.api.services.instrument_resolver import (
+    InstrumentUnavailable,
+    canonical_asset,
+    ledger_identity,
+)
 from apps.api.services.portfolios import read_or_create_portfolio
 
 PROVIDER = "fosun"
+# Exchange codes the market data provider uses for each market Fosun reports.
+VENUES = {
+    "US": {"NYQ", "NMS", "NGM", "NCM", "PCX", "ASE", "BTS"},
+    "HK": {"HKG"},
+    "SH": {"SHH"},
+    "SZ": {"SHZ"},
+}
 
 
 def _account_key(account_id):
@@ -25,7 +37,46 @@ def _account_key(account_id):
     return hashlib.sha256(("fosun:" + account_id).encode()).hexdigest()
 
 
-def _asset(session, holding):
+def _identify(holdings):
+    """Look up each holding by code only. Quantities and accounts are never sent."""
+
+    def lookup(holding):
+        try:
+            found = launch_providers.get_instrument_provider().identify(holding.symbol)
+        except InstrumentUnavailable:
+            return None
+        same = found.exchange in VENUES[holding.exchange] and found.currency == holding.currency
+        return found if same else None
+
+    unique = list({(h.symbol, h.currency): h for h in holdings}.values())
+    with ThreadPoolExecutor(4) as pool:
+        found = list(pool.map(lookup, unique))
+    return {(h.symbol, h.currency): i for h, i in zip(unique, found) if i}
+
+
+def _mapped(session, holding):
+    return session.scalars(
+        select(Asset).where(
+            Asset.currency == holding.currency,
+            text(
+                "assets.id IN (SELECT asset_id FROM instrument_provider_mappings "
+                "WHERE provider_id=:pid)"
+            ).bindparams(pid=holding.symbol),
+        )
+    ).all()
+
+
+def _asset(session, holding, identified):
+    mapped = _mapped(session, holding)
+    if len(mapped) == 1:
+        return mapped[0]
+    instrument = identified.get((holding.symbol, holding.currency))
+    if instrument:
+        try:
+            with session.begin_nested():
+                return canonical_asset(session, instrument)
+        except InstrumentUnavailable:
+            pass
     matches = list(
         session.scalars(
             select(Asset).where(Asset.symbol == holding.symbol, Asset.currency == holding.currency)
@@ -39,7 +90,7 @@ def _asset(session, holding):
     )
 
 
-def _publish(session, hid, snapshot, run_id):
+def _publish(session, hid, snapshot, run_id, identified):
     portfolio = get_portfolio(session, hid)
     if not portfolio:
         portfolio = read_or_create_portfolio(session)[0]
@@ -83,7 +134,7 @@ def _publish(session, hid, snapshot, run_id):
                 Position(
                     id=uuid4(),
                     account_id=account.id,
-                    asset_id=_asset(session, h).id,
+                    asset_id=_asset(session, h, identified).id,
                     quantity=h.quantity,
                     quantity_source="provider_reported",
                     avg_cost=h.average_cost,
@@ -128,11 +179,15 @@ def sync(session, hid, read=None, commit=True):
         snapshot = (read or _read)()
     except FosunUnavailable as exc:
         error = str(exc)
+    identified = {}
+    if snapshot and not snapshot.unsupported:
+        held = [h for a in snapshot.accounts for h in a.holdings]
+        identified = _identify([h for h in held if len(_mapped(session, h)) != 1])
     lock_household(session, hid)
     if snapshot and not snapshot.unsupported:
         try:
             with session.begin_nested():
-                _publish(session, hid, snapshot, run_id)
+                _publish(session, hid, snapshot, run_id, identified)
         except Exception as exc:
             error = str(exc) if isinstance(exc, FosunUnavailable) else "FOSUN_SAVE_FAILED"
     if error and not re.fullmatch(r"FOSUN_[A-Z_]{1,60}", error):

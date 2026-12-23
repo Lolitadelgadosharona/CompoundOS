@@ -246,6 +246,7 @@ export default function GoalsClient() {
       <h1>Goal progress</h1>
       <nav>
         <Link href="/">Home</Link> ·{" "}
+        <Link href="/ideas">Rebalancing and growth ideas</Link> ·{" "}
         <Link href="/investment">Investment workspace</Link> ·{" "}
         <Link href="/automation">Automation</Link>
       </nav>

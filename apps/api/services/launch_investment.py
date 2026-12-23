@@ -45,6 +45,7 @@ from apps.api.services.valuation import (
     RecommendationUnavailable,
     Valuation,
     load_valuation,
+    require_ai_allowed,
     value_rows,
 )
 
@@ -229,7 +230,8 @@ def refresh_data(session, hid, commit=True):
         session.execute(
             text("""SELECT p.asset_id FROM positions p JOIN accounts a ON a.id=p.account_id
         JOIN portfolios pf ON pf.id=a.portfolio_id WHERE pf.household_id=:h AND p.is_latest
-        AND a.provider IS DISTINCT FROM 'fosun'"""),
+        AND (a.provider IS DISTINCT FROM 'fosun' OR EXISTS(
+          SELECT 1 FROM instrument_provider_mappings m WHERE m.asset_id=p.asset_id))"""),
             {"h": hid},
         ).scalars()
     )
@@ -245,7 +247,8 @@ def refresh_data(session, hid, commit=True):
             if instrument.asset_type == "CASH":
                 continue
             obs = get_market_provider().price(instrument)
-            check_observation(obs, now)
+            # Checked at arrival: a live quote is often newer than the start of the refresh.
+            check_observation(obs, datetime.now(timezone.utc))
             from apps.api.services.instrument_resolver import identity_dimensions
 
             if (
@@ -290,7 +293,7 @@ def refresh_data(session, hid, commit=True):
     for currency in sorted(currencies - {base}):
         try:
             obs = get_fx_provider().fx(currency, base)
-            check_observation(obs, now)
+            check_observation(obs, datetime.now(timezone.utc))
             if (
                 (obs.base_currency, obs.quote_currency) != (currency, base)
                 or not obs.identity
@@ -902,6 +905,7 @@ def validate_candidate(session, hid, cid):
 
 
 def preview_committee(session, hid, cid):
+    require_ai_allowed(session, hid)
     row = validate_candidate(session, hid, cid)
     if row.get("decision_id"):
         return row
@@ -1132,6 +1136,7 @@ def research_review_context(session, run_id):
 
     target = require_research_target(session, run_id)
     hid = get_household_id(session)
+    require_ai_allowed(session, hid)
     snapshot = load_valuation(session, hid)
     if not snapshot.recommendation_ready:
         raise RecommendationUnavailable("Research valuation not READY")
