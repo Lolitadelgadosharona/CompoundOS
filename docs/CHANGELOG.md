@@ -13,6 +13,8 @@
   and refused while Fosun assets are included.
 - Choosing a stock or fund in the search starts Claude's review of it, unless there is one
   from the last 30 days.
+- Reviews must look up the latest status of events such as a late report. The first real
+  review still called NVIDIA's report missing two weeks after it was filed.
 - Search understands pinyin such as "maotai" (looked up at Tencent when Yahoo finds
   nothing), works while a Chinese input method is still open, opens the first match when
   Enter is pressed early, and suggests what to try when nothing is found.
