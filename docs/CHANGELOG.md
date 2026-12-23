@@ -1,5 +1,22 @@
 # Changelog
 
+## Claude with the Owner's plan, daily check, pinyin search (2026-12-23)
+
+- Reviews no longer use the paid Claude API. They run the Claude Code program on this
+  computer (`claude -p`) with the Owner's Claude plan. API keys are not passed on, and any
+  sign-in other than a Claude plan counts as not connected. Claude can search the web and
+  has no other tools, and the Owner's own Claude Code settings and connectors are not loaded.
+- One review runs at a time. The cost shown before is gone; reviews count towards the limits
+  of the Claude plan.
+- Daily check: the first time the overview is opened each day, Claude looks at the holdings,
+  recent price moves, news, goal and alerts (kind `DAILY`, migration 0043). Percentages only,
+  and refused while Fosun assets are included.
+- Choosing a stock or fund in the search starts Claude's review of it, unless there is one
+  from the last 30 days.
+- Search understands pinyin such as "maotai" (looked up at Tencent when Yahoo finds
+  nothing), works while a Chinese input method is still open, opens the first match when
+  Enter is pressed early, and suggests what to try when nothing is found.
+
 ## Search, recommendations and Claude review (2026-12-23)
 
 - A search box on every page suggests stocks and funds while typing, in English,

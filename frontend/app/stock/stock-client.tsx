@@ -136,7 +136,7 @@ export default function StockClient({ symbol }: { symbol: string }) {
           </section>
           <section className="panel">
             <h2>Claude&apos;s review</h2>
-            <ClaudeReview kind="INSTRUMENT" subject={data.symbol} />
+            <ClaudeReview kind="INSTRUMENT" subject={data.symbol} auto />
           </section>
         </>
       )}

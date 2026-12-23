@@ -15,7 +15,7 @@ const SAME = new Set(
     "X-API-Key Content-Type Input AbortError DecisionApiError AutomationApiError AutomationNetworkError " +
     "CommitteeApiError CommitteeNetworkError GuardianApiError GuardianNetworkError HealthError PolicyApiError " +
     "PolicyNetworkError PortfolioApiError PortfolioNetworkError COMPLETE INCOMPLETE IN_RANGE English " +
-    "RECOMMENDATIONS INSTRUMENT REBALANCE RECOMMEND RUNNING FAILED Escape Enter ArrowDown ArrowUp").split(" "),
+    "RECOMMENDATIONS INSTRUMENT REBALANCE RECOMMEND RUNNING FAILED Escape Enter ArrowDown ArrowUp DAILY DONE sv-SE").split(" "),
 );
 const pages = () =>
   [...readdirSync(join(ROOT, "app"), { recursive: true }).map((f) => `app/${f}`),
@@ -35,7 +35,7 @@ it("has Chinese for all text on the pages", () => {
   const missing: string[] = [];
   for (const file of pages())
     for (const text of extract(file, readFileSync(join(ROOT, file), "utf8")))
-      if (!SAME.has(text) && !/^(use client|1px |CompoundOS · Sprint)|path=\/|^security add-generic/.test(text) && !/[\u4e00-\u9fff]/.test(t(text)))
+      if (!SAME.has(text) && !/^(use client|1px |CompoundOS · Sprint)|path=\/|^claude auth login$/.test(text) && !/[\u4e00-\u9fff]/.test(t(text)))
         missing.push(`${file}: ${text}`);
   expect(missing).toEqual([]);
 });

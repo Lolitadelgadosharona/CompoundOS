@@ -31,18 +31,33 @@ it("suggests while typing and picks with the keyboard", async () => {
   expect(screen.queryByRole("listbox")).toBeNull();
 });
 
-it("waits until pinyin input is finished", async () => {
-  const calls = api(() => ({ matches: [] }));
-  render(<InstrumentSearch label="Find" onPick={() => {}} />);
+it("searches pinyin while an input method is still open", async () => {
+  const calls = api(() => ({ matches: [match("ZZA")] }));
+  const pick = vi.fn();
+  render(<InstrumentSearch label="Find" onPick={pick} />);
   const box = screen.getByRole("combobox");
   fireEvent.compositionStart(box);
   fireEvent.change(box, { target: { value: "teng xun" } });
-  await new Promise((r) => setTimeout(r, 350));
-  expect(calls).not.toHaveBeenCalled();
-  fireEvent.change(box, { target: { value: "腾讯" } });
-  fireEvent.compositionEnd(box);
-  expect(await screen.findByText("No stock or fund found")).toBeTruthy();
-  expect(calls.mock.calls[0][0]).toContain(encodeURIComponent("腾讯"));
+  await screen.findByRole("option", { name: /ZZA/ });
+  expect(calls.mock.calls[0][0]).toContain("teng%20xun");
+  // The Enter that ends a word in Safari must not open the first match.
+  fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });
+  expect(pick).not.toHaveBeenCalled();
+});
+
+it("opens the first match when Enter came before the answer", async () => {
+  api(() => ({ matches: [match("ZZA"), match("ZZB")] }));
+  const pick = vi.fn();
+  render(<InstrumentSearch label="Find" onPick={pick} />);
+  await userEvent.type(screen.getByRole("combobox"), "zz{Enter}");
+  await waitFor(() => expect(pick).toHaveBeenCalledWith(match("ZZA")));
+});
+
+it("says what to try when nothing is found", async () => {
+  api(() => ({ matches: [] }));
+  render(<InstrumentSearch label="Find" onPick={() => {}} />);
+  await userEvent.type(screen.getByRole("combobox"), "zz{Enter}");
+  expect(await screen.findByText(/Nothing found/)).toBeTruthy();
 });
 
 it("says when search fails", async () => {
@@ -68,7 +83,7 @@ const facts = (symbol: string) => ({
   year_change_pct: null, largest_fall_pct: "5.0",
 });
 const done = {
-  id: "1", status: "DONE", error: null, created_at: "2026-12-01T00:00:00Z", model: "claude-test", cost_usd: "0.42",
+  id: "1", status: "DONE", error: null, created_at: "2026-12-01T00:00:00Z", model: "claude-test",
   sent: { candidates: [facts("ZZA"), facts("ZZB"), facts("ZZC")] },
   result: { summary: "Overall", reviews: [item("ZZA", "RECOMMEND"), item("ZZB", "REJECT")] },
 };
@@ -96,7 +111,6 @@ it("keeps recommendations apart from what Claude turned down", async () => {
   expect(screen.getByRole("link", { name: "Fund page" }).getAttribute("href")).toBe("https://example.com/a");
   expect(screen.getByText("Reviewed but not recommended (1)")).toBeTruthy();
   expect(screen.getByText("ZZC")).toBeTruthy(); // never silently dropped
-  expect(screen.getByText(/0.42 USD/)).toBeTruthy();
 });
 
 it("shows a failure and warns about a changed plan", async () => {
@@ -114,6 +128,38 @@ it("shows a failure and warns about a changed plan", async () => {
 it("explains how to connect Claude and offers no review without it", async () => {
   api(() => ({ ...none, ready: false }));
   render(<ClaudeReview kind="INSTRUMENT" subject="ZZA" />);
-  expect(await screen.findByText(/security add-generic-password/)).toBeTruthy();
+  expect(await screen.findByText(/claude auth login/)).toBeTruthy();
   await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+});
+
+it("starts by itself only when that is wanted, and never twice after a failure", async () => {
+  const posts = (calls: ReturnType<typeof api>) => calls.mock.calls.filter(([, i]) => i?.method === "POST").length;
+  let calls = api(() => none);
+  render(<ClaudeReview kind="INSTRUMENT" subject="ZZA" auto />);
+  await waitFor(() => expect(posts(calls)).toBe(1));
+  await screen.findByRole("button");
+  expect(posts(calls)).toBe(1);
+  for (const view of [
+    { ...none, latest: { ...done, status: "FAILED", error: "x" } },
+    { ...none, latest: done, review: done },
+    { ...none, ready: false },
+  ]) {
+    cleanup();
+    calls = api(() => view);
+    render(<ClaudeReview kind="RECOMMENDATIONS" auto />);
+    await screen.findByText(/^x$|^Overall$|not connected/);
+    expect(posts(calls)).toBe(0);
+  }
+});
+
+it("shows the daily check", async () => {
+  const day = {
+    ...done,
+    sent: {},
+    result: { verdict: "LOOK", summary: "Quiet day", points: [{ title: "ZZA fell", detail: "Results", action: "Read them" }], sources: [] },
+  };
+  api(() => ({ ...none, latest: day, review: day }));
+  render(<ClaudeReview kind="DAILY" subject="2026-12-01" auto />);
+  expect(await screen.findByText("– Worth a look")).toBeTruthy();
+  expect(screen.getByText("ZZA fell")).toBeTruthy();
 });

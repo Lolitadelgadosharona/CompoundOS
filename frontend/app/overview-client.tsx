@@ -1,6 +1,7 @@
 "use client";
 import { locale } from "../lib/i18n";
 import Link from "next/link";
+import ClaudeReview from "../components/claude-review";
 import { useEffect, useState } from "react";
 import type { Progress } from "./goals/goals-client";
 import ValueChart from "./goals/value-chart";
@@ -76,6 +77,9 @@ const day = (v: string) =>
     day: "numeric",
     year: "numeric",
   });
+
+/** Today where the owner is, as YYYY-MM-DD. */
+const localDay = () => new Date().toLocaleDateString("sv-SE");
 
 function Setup({ setup }: Readonly<{ setup: Overview["setup"] }>) {
   const next = STEPS.find(([key]) => !setup[key]);
@@ -383,6 +387,12 @@ export default function OverviewClient() {
           )}
           <div className="cards">
             <Setup setup={overview.setup} />
+            {overview.setup.holdings && (
+              <section className="card card-wide">
+                <h2>Claude&apos;s daily check</h2>
+                <ClaudeReview kind="DAILY" subject={localDay()} auto />
+              </section>
+            )}
             {(overview.setup.goal || overview.setup.holdings) && (
               <Figures overview={overview} progress={progress} />
             )}

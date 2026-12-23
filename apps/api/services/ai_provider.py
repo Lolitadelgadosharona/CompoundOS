@@ -116,10 +116,7 @@ class AIModelProvider(ABC):
 
 
 class ClaudeProvider(AIModelProvider):
-    """Claude through the official SDK. The only real provider."""
-
-    def __init__(self, client=None):
-        self._client = client
+    """Claude Code on this computer, with the Owner's Claude plan. The only real provider."""
 
     @property
     def provider_name(self) -> str:
@@ -134,26 +131,19 @@ class ClaudeProvider(AIModelProvider):
         cfg = config or ProviderConfig()
         start = time.monotonic()
         try:
-            message = claude_client.send(
-                self._client or claude_client.client(),
-                system=system_prompt,
-                messages=[{"role": "user", "content": user_prompt}],
-                max_tokens=cfg.max_output_tokens,
-                timeout=cfg.timeout_seconds,
-                output_config={"effort": "medium"},
-            )
-            raw_text = claude_client.final_text(message)
+            answer = claude_client.ask(system_prompt, user_prompt, timeout=cfg.timeout_seconds)
         except claude_client.ClaudeUnavailable as exc:
             raise ProviderError(str(exc), retryable=False) from exc
         # The prompt asks for bare JSON; drop a Markdown fence or a sentence around it.
+        raw_text = answer.text
         first, last = raw_text.find("{"), raw_text.rfind("}")
         if first < 0 or last < first:
             raise ProviderError("Malformed provider response", retryable=False)
         return ProviderResponse(
             raw_text=raw_text[first : last + 1],
-            input_tokens=message.usage.input_tokens,
-            output_tokens=message.usage.output_tokens,
-            model=message.model,
+            input_tokens=answer.input_tokens,
+            output_tokens=answer.output_tokens,
+            model=answer.model,
             duration_ms=int((time.monotonic() - start) * 1000),
         )
 

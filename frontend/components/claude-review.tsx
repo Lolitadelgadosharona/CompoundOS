@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { advice, type Facts, type Kind, type PlanReview, type Review, type ReviewItem, type ReviewView } from "../lib/advice-api";
+import { advice, type DayReview, type Facts, type Kind, type PlanReview, type Review, type ReviewItem, type ReviewView } from "../lib/advice-api";
 import { locale } from "../lib/i18n";
 
 const VERDICT = { RECOMMEND: "Recommended", WATCH: "Wait and watch", REJECT: "Not recommended" };
@@ -10,7 +10,8 @@ const PLAN = { AGREE: "Claude agrees with this plan", CAUTION: "Claude advises c
 const OPTION = { A: "Claude prefers option A.", B: "Claude prefers option B.", NONE: "Claude prefers neither option." };
 const ROLE = { CORE: "Long-term core", GROWTH: "Growth, higher risk", DEFENSIVE: "Defensive" };
 const CONFIDENCE = { LOW: "Low confidence", MEDIUM: "Medium confidence", HIGH: "High confidence" };
-const SIGN = { RECOMMEND: "✓", WATCH: "–", REJECT: "✕", AGREE: "✓", CAUTION: "!", DISAGREE: "✕" };
+const DAY = { CALM: "Nothing needs you today", LOOK: "Worth a look", ACT: "Needs your decision" };
+const SIGN = { RECOMMEND: "✓", WATCH: "–", REJECT: "✕", AGREE: "✓", CAUTION: "!", DISAGREE: "✕", CALM: "✓", LOOK: "–", ACT: "!" };
 
 /** The newest review of one subject, refreshed while Claude is working. */
 function useReview(kind: Kind, subject: string) {
@@ -34,14 +35,14 @@ function useReview(kind: Kind, subject: string) {
     const timer = setInterval(() => void load(), 5000);
     return () => clearInterval(timer);
   }, [load, running]);
-  const start = async () => {
+  const start = useCallback(async () => {
     try {
       await advice("review", { body: { kind, subject } });
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Request failed");
     }
-  };
+  }, [kind, subject, load]);
   return { view, error, running, start };
 }
 
@@ -193,6 +194,27 @@ function Plan({ result }: { result: PlanReview }) {
   );
 }
 
+function Day({ result }: { result: DayReview }) {
+  return (
+    <article className={`review-card review-${result.verdict.toLowerCase()}`}>
+      <p className="review-tags">
+        <strong>
+          {SIGN[result.verdict]} {DAY[result.verdict]}
+        </strong>
+      </p>
+      <p translate="no">{result.summary}</p>
+      {result.points.map((p) => (
+        <div key={p.title} translate="no">
+          <h4>{p.title}</h4>
+          <p>{p.detail}</p>
+          <p>→ {p.action}</p>
+        </div>
+      ))}
+      <Sources items={result.sources} />
+    </article>
+  );
+}
+
 const SENT: Record<Kind, string> = {
   RECOMMENDATIONS:
     "Sent to Claude: the candidate list with prices and filing figures, your years to the goal, planned return, accepted fall and exploratory limit. No amounts, accounts or holdings.",
@@ -200,21 +222,32 @@ const SENT: Record<Kind, string> = {
     "Sent to Claude: this stock or fund with its price facts, your years to the goal, planned return, accepted fall and exploratory limit. No amounts, accounts or holdings.",
   REBALANCE:
     "Sent to Claude: the symbols you hold or target, their shares in percent, the plan and its warnings, and your goal in years and percent. No amounts or account names.",
+  DAILY:
+    "Sent to Claude: your holdings and cash in percent, their recent price moves, progress to your goal and the alerts. No amounts or account names.",
 };
 const BUTTON: Record<Kind, string> = {
   RECOMMENDATIONS: "Find candidates and ask Claude",
   INSTRUMENT: "Ask Claude to review it",
   REBALANCE: "Ask Claude to review the plan",
+  DAILY: "Ask Claude to check today",
 };
 
-export default function ClaudeReview({ kind, subject = "" }: { kind: Kind; subject?: string }) {
+/** With `auto`, Claude starts by itself unless a recent review exists or the last try failed. */
+export default function ClaudeReview({ kind, subject = "", auto = false }: { kind: Kind; subject?: string; auto?: boolean }) {
   const { view, error, running, start } = useReview(kind, subject);
   const [sending, setSending] = useState(false);
+  const tried = useRef(false);
+  const due = auto && !!view?.ready && (!view.review || view.old) && (!view.latest || view.latest.status === "DONE");
+  useEffect(() => {
+    if (!due || tried.current) return;
+    tried.current = true;
+    void start();
+  }, [due, start]);
   if (!view) return error ? <p role="alert">{error}</p> : <p role="status">Loading…</p>;
   const { review, latest } = view;
   return (
     <div className="claude-review">
-      {!review && !running && (
+      {!review && !running && kind !== "DAILY" && (
         <p className="review-unreviewed">
           <strong>! Not reviewed by Claude, so nothing here is a recommendation.</strong>
         </p>
@@ -227,15 +260,16 @@ export default function ClaudeReview({ kind, subject = "" }: { kind: Kind; subje
         </p>
       )}
       {review &&
-        (kind === "REBALANCE" ? (
+        (kind === "DAILY" ? (
+          <Day result={review.result as DayReview} />
+        ) : kind === "REBALANCE" ? (
           <Plan result={review.result as PlanReview} />
         ) : (
           <Picks review={review} single={kind === "INSTRUMENT"} />
         ))}
       {review && (
         <p className="review-meta">
-          Reviewed on {new Date(review.created_at).toLocaleString(locale())} · <span translate="no">{review.model}</span> ·
-          Estimated cost: {Number(review.cost_usd).toFixed(2)} USD
+          Reviewed on {new Date(review.created_at).toLocaleString(locale())} · <span translate="no">{review.model}</span>
         </p>
       )}
       {latest?.status === "FAILED" && (
@@ -262,15 +296,16 @@ export default function ClaudeReview({ kind, subject = "" }: { kind: Kind; subje
           >
             {review ? "Ask for a new review" : BUTTON[kind]}
           </button>
-          <p className="review-meta">{SENT[kind]} Each review is billed to your Claude API account.</p>
+          <p className="review-meta">{SENT[kind]} Reviews use your Claude plan, not the paid API.</p>
         </>
       ) : (
         <div className="notice">
           <p>Claude is not connected yet.</p>
           <p>
-            Create an API key in the Claude Console, then run this command in Terminal and paste the key when asked:
+            Run this command in Terminal and sign in with your Claude account. Reviews use your Claude plan, not the
+            paid API.
           </p>
-          <code translate="no">security add-generic-password -U -s compoundos-anthropic -a compoundos -w</code>
+          <code translate="no">claude auth login</code>
         </div>
       )}
     </div>

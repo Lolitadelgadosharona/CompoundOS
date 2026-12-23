@@ -114,14 +114,10 @@ def prompt_for(version):
 
 
 def provider_rates(provider):
-    """USD per million input and output tokens, at the highest price a call can have."""
+    """USD per million input and output tokens. The Owner's Claude plan covers Claude."""
     import os
 
-    from apps.api.services.claude_client import OTHER_RATES
-
-    if provider.provider_name == "claude":
-        return OTHER_RATES
-    if os.getenv("ENVIRONMENT") != "test":
+    if provider.provider_name != "claude" and os.getenv("ENVIRONMENT") != "test":
         raise ValueError("Unconfigured production provider")
     return Decimal(0), Decimal(0)
 

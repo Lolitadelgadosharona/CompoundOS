@@ -313,8 +313,8 @@ button:disabled { cursor: wait; opacity: 0.65; }
 .review-cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); margin: 1rem 0; }
 .review-card { border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 0.6rem; margin-bottom: 1rem; padding: 1rem 1.25rem; }
 .review-cards .review-card { margin: 0; }
-.review-recommend, .review-agree { border-left-color: var(--accent); }
-.review-caution, .review-disagree { border-left-color: var(--warning); }
+.review-recommend, .review-agree, .review-calm { border-left-color: var(--accent); }
+.review-caution, .review-disagree, .review-act { border-left-color: var(--warning); }
 .review-card h3 { font-size: 1.1rem; margin: 0 0 0.5rem; }
 .review-card h3 a { color: var(--accent); }
 .review-card h4 { font-size: 0.95rem; margin: 0.9rem 0 0.3rem; }

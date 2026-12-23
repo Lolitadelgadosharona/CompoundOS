@@ -18,6 +18,12 @@ export type PlanReview = {
   sources: { url: string; title: string }[];
   summary: string;
 };
+export type DayReview = {
+  verdict: "CALM" | "LOOK" | "ACT";
+  summary: string;
+  points: { title: string; detail: string; action: string }[];
+  sources: { url: string; title: string }[];
+};
 export type Facts = {
   symbol: string;
   name: string;
@@ -27,13 +33,12 @@ export type Facts = {
   year_change_pct: string | null;
   largest_fall_pct: string;
 };
-export type Kind = "RECOMMENDATIONS" | "INSTRUMENT" | "REBALANCE";
+export type Kind = "RECOMMENDATIONS" | "INSTRUMENT" | "REBALANCE" | "DAILY";
 type Attempt = { id: string; status: "RUNNING" | "DONE" | "FAILED"; error: string | null; created_at: string };
 export type Review = Attempt & {
   sent: { candidates?: Facts[]; note?: string };
-  result: { reviews: ReviewItem[]; summary: string } | PlanReview;
+  result: { reviews: ReviewItem[]; summary: string } | PlanReview | DayReview;
   model: string;
-  cost_usd: string;
 };
 export type ReviewView = { ready: boolean; latest: Attempt | null; review: Review | null; changed: boolean; old: boolean };
 

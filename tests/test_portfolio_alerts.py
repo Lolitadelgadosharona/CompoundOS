@@ -14,7 +14,8 @@ from tests.test_launch_v1 import provider, setup  # noqa: F401
 from tests.test_wealth_goals import GOAL, add_snapshot
 
 NOW = datetime.now(timezone.utc)
-NOON = NOW.replace(hour=12, minute=0, second=0, microsecond=0)
+# The next noon: data written during a test must not lie in the future of that moment.
+NOON = (NOW + timedelta(hours=12)).replace(hour=12, minute=0, second=0, microsecond=0)
 
 
 def hold(session, hid, *rows):

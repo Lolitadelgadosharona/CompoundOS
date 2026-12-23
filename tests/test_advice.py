@@ -41,7 +41,7 @@ def review(symbol, verdict="RECOMMEND", **changes):
 
 
 def answer(*reviews):
-    return json.dumps({"reviews": list(reviews), "summary": "总结"})
+    return {"reviews": list(reviews), "summary": "总结"}
 
 
 def sent(*symbols):
@@ -99,6 +99,29 @@ def test_chinese_names_map_to_the_same_listing(monkeypatch):
     assert [f["type"] for f in found][-2:] == ["STOCK", "ETF"]
 
 
+def test_pinyin_is_tried_when_nothing_else_matches(monkeypatch):
+    rows = "^".join([
+        "hk~00700~\\u817e\\u8baf~tx~GP", "hk~13005~w~w~QZ", "sh~000847~i~i~ZS",
+        "us~brk.b.n~B~b~GP", "sh~513500~ETF~e~QDII-ETF", "broken",
+    ])  # fmt: skip
+    asked = []
+
+    def get(url, params, **_):
+        asked.append(params["q"])
+        body = f'v_hint="{rows}";'
+        return httpx.Response(200, text=body, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", get)
+    quotes = []
+    monkeypatch.setattr(
+        launch_providers.YahooPublicProvider, "_get", lambda *a, **k: {"quotes": quotes}
+    )
+    found = instrument_search.suggest("Teng'xun")
+    assert asked == ["tengxun"] and found[0]["name"] == "腾讯"
+    assert [f["symbol"] for f in found] == ["0700.HK", "BRK-B", "513500.SS"]
+    assert instrument_search.suggest("0700 x") == [] and len(asked) == 1
+
+
 def test_latin_search_skips_what_cannot_be_held(monkeypatch):
     quotes = [
         {"symbol": "NVDA", "quoteType": "EQUITY", "longname": "NVIDIA", "exchDisp": "NASDAQ"},
@@ -136,61 +159,39 @@ def test_search_outage_is_not_shown_as_no_matches(monkeypatch):
 # ── What Claude's answer must satisfy ───────────────────────────────────────
 
 
-def test_invented_sources_and_thin_recommendations_are_removed():
-    fake = FakeClaude(
-        reply(
-            answer(
-                review("VT", sources=[PAGE[0], "https://invented.example"]),
-                review("QQQ", reasons=["好", " "]),
-                review("GLD", risks=[]),
-            ),
-            pages=[PAGE],
-            searches=3,
-        )
+def test_invented_sources_and_thin_recommendations_are_removed(monkeypatch):
+    reviews = answer(
+        review("VT", sources=[PAGE[0], "https://invented.example"]),
+        review("QQQ", reasons=["好", " "]),
+        review("GLD", risks=[]),
     )
-    result, model, cost = advice.ask(sent("VT", "QQQ", "GLD"), fake)
+    fake = FakeClaude(reply(data=reviews, pages=[PAGE])).install(monkeypatch)
+    result, model = advice.ask(sent("VT", "QQQ", "GLD"))
     first, second, third = result["reviews"]
     assert first["verdict"] == "RECOMMEND"
     assert first["sources"] == [{"url": PAGE[0], "title": PAGE[1]}]
     assert second["verdict"] == third["verdict"] == "WATCH"
-    assert model == "claude-opus-5-6"
-    assert cost == D("0.0314")  # 100 x $4 + 50 x $20 per million, and 3 searches
+    assert model == "claude-opus-test"
+    # Data never appears among the arguments, which other programs can read.
+    assert "VT" in fake.sent[0]["prompt"]
+    assert not any('"VT"' in a for a in fake.sent[0]["arguments"])
 
 
 @pytest.mark.parametrize(
-    "text",
+    "data",
     [
-        "not json",
         answer(),
         answer(review("TSLA")),
         answer(review("VT"), review("VT", "REJECT")),
         answer(review("VT", reasons=[])),
+        {"summary": "no reviews"},
+        {"reviews": ["text"], "summary": ""},
     ],
 )
-def test_unusable_answers_approve_nothing(text):
+def test_unusable_answers_approve_nothing(data, monkeypatch):
+    FakeClaude(reply(data=data)).install(monkeypatch)
     with pytest.raises(ClaudeUnavailable, match="incomplete"):
-        advice.ask(sent("VT"), FakeClaude(reply(text)))
-
-
-def test_paused_search_continues_in_the_same_container():
-    fake = FakeClaude(
-        reply("", stop="pause_turn", pages=[PAGE], searches=1, container="c1"),
-        reply(answer(review("VT")), searches=1),
-    )
-    result, _, cost = advice.ask(sent("VT"), fake)
-    assert result["reviews"][0]["sources"][0]["url"] == PAGE[0]
-    assert fake.sent[1]["container"] == "c1" and len(fake.sent[1]["messages"]) == 2
-    assert cost == D("0.0228")
-
-
-def test_endless_pauses_and_refusals_approve_nothing():
-    pauses = [reply("", stop="pause_turn") for _ in range(9)]
-    fake = FakeClaude(*pauses)
-    with pytest.raises(ClaudeUnavailable):
-        advice.ask(sent("VT"), fake)
-    assert len(fake.sent) == 4
-    with pytest.raises(ClaudeUnavailable):
-        advice.ask(sent("VT"), FakeClaude(reply(answer(review("VT")), stop="refusal")))
+        advice.ask(sent("VT"))
 
 
 # ── Whole flow ──────────────────────────────────────────────────────────────
@@ -233,11 +234,12 @@ def test_recommendation_review(api_client, db_session, setup, connected, monkeyp
     assert started.status_code == 202 and started.json()["status"] == "RUNNING"
     assert api_client.post(path, json=body).json()["id"] == started.json()["id"]
 
-    fake = FakeClaude(reply(answer(review("VT"), review("ZZG", "REJECT")), pages=[PAGE]))
-    advice.run(db_session, newest(db_session), lambda s: advice.ask(s, fake))
+    data = answer(review("VT"), review("ZZG", "REJECT"))
+    fake = FakeClaude(reply(data=data, pages=[PAGE])).install(monkeypatch)
+    advice.run(db_session, newest(db_session))
     shown = api_client.get(path + "?kind=RECOMMENDATIONS").json()
     assert shown["latest"]["status"] == "DONE" and shown["review"]["result"]["summary"] == "总结"
-    out = json.loads(fake.sent[0]["messages"][0]["content"])
+    out = json.loads(fake.sent[0]["prompt"])
     assert out == shown["review"]["sent"]
     symbols = [c["symbol"] for c in out["candidates"]]
     assert {"VT", "2800.HK", "600519.SS", "ZZG"} <= set(symbols)
@@ -275,7 +277,7 @@ def test_interrupted_review_can_be_started_again(db_session, setup, connected): 
     db_session.execute(
         text(
             "INSERT INTO claude_reviews(id,household_id,kind,subject,created_at) VALUES"
-            "(gen_random_uuid(),:h,'INSTRUMENT','VT',now()-interval '21 minutes')"
+            "(gen_random_uuid(),:h,'INSTRUMENT','VT',now()-interval '31 minutes')"
         ),
         {"h": hid},
     )
@@ -285,15 +287,15 @@ def test_interrupted_review_can_be_started_again(db_session, setup, connected): 
 
 
 @pytest.mark.postgres
-def test_single_instrument(api_client, db_session, setup, connected):  # noqa: F811
+def test_single_instrument(api_client, db_session, setup, connected, monkeypatch):  # noqa: F811
     out = api_client.get("/api/advice/instrument?symbol=0700.hk").json()
     assert out["symbol"] == "0700.HK" and out["price"] == "110.00"
     assert out["points"][-1][0] == "2026-12-22" and 70 < len(out["points"]) < 76
     assert api_client.get("/api/advice/instrument?symbol=../x").status_code == 422
     body = {"kind": "INSTRUMENT", "subject": "0700.hk"}
     assert api_client.post("/api/advice/review", json=body).status_code == 202
-    fake = FakeClaude(reply(answer(review("0700.HK", "WATCH"))))
-    advice.run(db_session, newest(db_session), lambda s: advice.ask(s, fake))
+    FakeClaude(reply(data=answer(review("0700.HK", "WATCH")))).install(monkeypatch)
+    advice.run(db_session, newest(db_session))
     shown = api_client.get("/api/advice/review?kind=INSTRUMENT&subject=0700.HK").json()
     assert shown["review"]["result"]["reviews"][0]["verdict"] == "WATCH"
 
@@ -317,11 +319,11 @@ def test_rebalance_review_sends_shares_only(  # noqa: F811
         "verdict": "AGREE", "option": "A", "reasons": ["合理"], "risks": [],
         "confidence": "LOW", "sources": [], "summary": "可以",
     }  # fmt: skip
-    fake = FakeClaude(reply(json.dumps(plan)))
-    advice.run(db_session, newest(db_session), lambda s: advice.ask(s, fake))
+    fake = FakeClaude(reply(data=plan)).install(monkeypatch)
+    advice.run(db_session, newest(db_session))
     shown = api_client.get(path + "?kind=REBALANCE&subject=5").json()
     assert shown["review"]["result"]["verdict"] == "AGREE" and shown["changed"] is False
-    message = fake.sent[0]["messages"][0]["content"]
+    message = fake.sent[0]["prompt"]
     now = api_client.get("/api/wealth/rebalance").json()
     assert now["total_value"] not in message and "total_value" not in message
     assert all("value" not in row for row in json.loads(message)["rows"])
@@ -339,3 +341,41 @@ def test_rebalance_review_sends_shares_only(  # noqa: F811
     assert shown["latest"]["sent"] is None
     assert api_client.post(path, json=body).status_code == 409
     assert UUID(shown["review"]["id"])
+
+
+@pytest.mark.postgres
+def test_daily_check(api_client, db_session, setup, connected, monkeypatch):  # noqa: F811
+    hid, *_ = setup
+    path = "/api/advice/review"
+    today = datetime.now(timezone.utc).date()
+    for wrong in ("", "x", (today - timedelta(days=5)).isoformat()):
+        assert api_client.get(f"{path}?kind=DAILY&subject={wrong}").status_code == 422
+    body = {"kind": "DAILY", "subject": today.isoformat()}
+    assert api_client.post(path, json=body).status_code == 202
+    data = {
+        "verdict": "LOOK", "summary": "一切正常", "sources": [PAGE[0], "https://invented.example"],
+        "points": [{"title": "价格", "detail": "上涨", "action": "不用处理"}],
+    }  # fmt: skip
+    fake = FakeClaude(reply(data=data, pages=[PAGE])).install(monkeypatch)
+    advice.run(db_session, newest(db_session))
+    shown = api_client.get(f"{path}?kind=DAILY&subject={today}").json()
+    assert shown["latest"]["error"] is None
+    assert shown["review"]["result"]["sources"] == [{"url": PAGE[0], "title": PAGE[1]}]
+    out = json.loads(fake.sent[0]["prompt"])
+    assert out["holdings"] and all(
+        set(r) == {"symbol", "weight_pct", "target_pct", "prices"} for r in out["holdings"]
+    )
+    # Percentages only: no totals anywhere.
+    total = api_client.get("/api/wealth/overview").json()["total_value"]
+    assert total and total not in fake.sent[0]["prompt"]
+    assert "value" not in fake.sent[0]["prompt"].replace("\"values", "")
+
+    connect(db_session, hid, monkeypatch, holding("BRK.B", quantity="1"))
+    assert api_client.post(path, json=body).status_code == 409
+
+
+def test_daily_check_needs_a_reason_to_worry(monkeypatch):
+    data = {"verdict": "ACT", "summary": "x", "sources": [], "points": []}
+    FakeClaude(reply(data=data)).install(monkeypatch)
+    with pytest.raises(ClaudeUnavailable, match="incomplete"):
+        advice.ask({"task": "DAILY"})

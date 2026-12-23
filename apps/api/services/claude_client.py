@@ -1,92 +1,188 @@
-"""The one place CompoundOS connects to Claude. Used for every AI review and decision."""
+"""The one place CompoundOS connects to Claude. Used for every AI review and decision.
+
+It runs the Claude Code program on this computer, signed in with the Owner's own Claude
+plan. The paid API is never used: API keys are not passed on, and any sign-in other than
+a Claude plan is refused.
+"""
 
 from __future__ import annotations
 
+import json
 import os
-from decimal import Decimal
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
 
-from apps.api.services.credential_manager import CredentialError, get_api_key
+MODEL = "opus"  # the newest Opus the installed Claude Code knows
+KEPT = ("HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR")
+PLACES = ("/opt/homebrew/bin", "/usr/local/bin", str(Path.home() / ".local/bin"))
+STATUS_SECONDS = 60
 
-MODEL = "claude-opus-5-6"
-BETAS = ["server-side-fallback-2026-07-01"]
-SEARCH_USD = Decimal("0.01")
-# USD per million tokens, input and output. A declined request can be answered by an
-# older Claude model, which costs more, so unknown models use the higher price.
-RATES = {MODEL: (Decimal(4), Decimal(20))}
-OTHER_RATES = (Decimal(5), Decimal(25))
+NOT_CONNECTED = "Claude is not connected yet."
+UNFINISHED = "Claude did not finish the review. Nothing was approved."
+
+_status = {"until": 0.0}
+# One at a time, so opening several stocks does not use up the plan's limit at once.
+_one = threading.Lock()
 
 
 class ClaudeUnavailable(ValueError):
     """Message is safe to show to the Owner."""
 
 
-def client():
-    """Key from the macOS Keychain, or whatever sign-in the Anthropic SDK finds itself."""
-    if os.getenv("ENVIRONMENT", "").lower() == "test":
-        raise ClaudeUnavailable("Claude is not connected yet.")
-    import anthropic
+@dataclass
+class Answer:
+    text: str
+    data: dict | None
+    model: str
+    input_tokens: int
+    output_tokens: int
+    pages: dict = field(default_factory=dict)  # address -> title, as the search returned it
 
-    try:
-        key = get_api_key("anthropic")
-    except CredentialError:
-        key = None
-    try:
-        found = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
-    except anthropic.AnthropicError:
-        raise ClaudeUnavailable("Claude is not connected yet.") from None
-    if not (found.api_key or found.auth_token or found.credentials):
-        raise ClaudeUnavailable("Claude is not connected yet.")
-    return found
+
+def _path():
+    return os.pathsep.join([*PLACES, "/usr/bin", "/bin", "/usr/sbin", "/sbin"])
+
+
+def _environment():
+    """Nothing but the basics. API keys and other sign-ins stay behind."""
+    kept = {k: os.environ[k] for k in KEPT if k in os.environ}
+    # Points the paid Console sign-in of the `ant` tool at a folder that does not exist.
+    unused = str(Path(tempfile.gettempdir()) / "compoundos-no-console-sign-in")
+    return {**kept, "PATH": _path(), "ANTHROPIC_CONFIG_DIR": unused}
+
+
+def _execute(arguments, prompt="", timeout=20):
+    """Run Claude Code away from any project folder and return what it printed."""
+    program = shutil.which("claude", path=_path())
+    if not program:
+        raise ClaudeUnavailable(NOT_CONNECTED)
+    with tempfile.TemporaryDirectory(prefix="compoundos-claude-") as folder:
+        return subprocess.run(
+            [program, *arguments],
+            input=prompt,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            cwd=folder,
+            env=_environment(),
+        ).stdout
 
 
 def ready():
-    try:
-        client().close()
-        return True
-    except ClaudeUnavailable:
+    """True only while Claude Code is signed in with a Claude plan."""
+    if os.getenv("ENVIRONMENT", "").lower() == "test":
         return False
-
-
-def cost(model, input_tokens, output_tokens, searches=0):
-    rate_in, rate_out = RATES.get(model, OTHER_RATES)
-    return (input_tokens * rate_in + output_tokens * rate_out) / 1_000_000 + searches * SEARCH_USD
-
-
-def send(found, *, system, messages, max_tokens, **options):
-    """One complete Claude message. Raises ClaudeUnavailable with a plain reason."""
-    import anthropic
-
+    if time.monotonic() < _status["until"]:
+        return True
     try:
-        with found.beta.messages.stream(
-            model=MODEL,
-            max_tokens=max_tokens,
-            system=system,
-            messages=messages,
-            thinking={"type": "adaptive"},
-            betas=BETAS,
-            fallbacks="default",
-            **options,
-        ) as stream:
-            return stream.get_final_message()
-    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError):
-        raise ClaudeUnavailable("Claude did not accept the sign-in or API key.") from None
-    except anthropic.RateLimitError:
-        raise ClaudeUnavailable("Claude is busy or your limit is reached. Try later.") from None
-    except anthropic.BadRequestError as exc:
-        if "credit balance" in str(exc):
-            raise ClaudeUnavailable("Your Claude API account has no credit left.") from None
-        raise ClaudeUnavailable("Claude rejected the request.") from None
-    except anthropic.APIStatusError:
-        raise ClaudeUnavailable("Claude is unavailable now. Try later.") from None
-    except anthropic.APIConnectionError:
-        raise ClaudeUnavailable("Claude could not be reached. Try again later.") from None
+        found = json.loads(_execute(["auth", "status"]))
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return False
+    if not (found.get("loggedIn") and found.get("authMethod") == "claude.ai"):
+        return False
+    _status["until"] = time.monotonic() + STATUS_SECONDS
+    return True
 
 
-def final_text(message):
-    """The last text block. Anything but a normal ending is unusable."""
-    if message.stop_reason != "end_turn":
-        raise ClaudeUnavailable("Claude did not finish the review. Nothing was approved.")
-    texts = [b.text for b in message.content if b.type == "text" and b.text.strip()]
-    if not texts:
-        raise ClaudeUnavailable("Claude did not finish the review. Nothing was approved.")
-    return texts[-1]
+def _pages(value, found):
+    """Every page listed anywhere in a search result."""
+    if isinstance(value, dict):
+        url = value.get("url")
+        if isinstance(url, str) and url.startswith("https://"):
+            found[url] = str(value.get("title") or url)
+        for part in value.values():
+            _pages(part, found)
+    elif isinstance(value, list):
+        for part in value:
+            _pages(part, found)
+    elif isinstance(value, str) and "Links: [" in value:
+        start = value.index("Links: [") + len("Links: ")
+        try:
+            _pages(json.JSONDecoder().raw_decode(value[start:])[0], found)
+        except ValueError:
+            pass
+
+
+def _events(output):
+    for line in output.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def _refused(reason, message):
+    """A plain reason. Claude Code's own message is never shown."""
+    message = message.lower()
+    if reason == "authentication_failed" or "authenticat" in message or "/login" in message:
+        _status["until"] = 0.0
+        return ClaudeUnavailable("Your Claude sign-in has ended. Sign in again.")
+    if reason in {"rate_limit", "billing_error"} or "limit" in message:
+        return ClaudeUnavailable("Your Claude plan's limit is reached. Try again later.")
+    return ClaudeUnavailable("Claude is unavailable now. Try later.")
+
+
+def read(output):
+    """Turn Claude Code's event stream into one answer, or raise."""
+    result, model, reason, pages = None, "", None, {}
+    for event in _events(output):
+        if event.get("type") == "assistant":
+            reason = event.get("error") or reason
+            model = event.get("message", {}).get("model") or model
+        elif event.get("type") == "user":
+            _pages(event, pages)
+        elif event.get("type") == "result":
+            result = event
+    if result is None:
+        raise ClaudeUnavailable(UNFINISHED)
+    if result.get("is_error"):
+        raise _refused(reason, str(result.get("result") or ""))
+    if result.get("subtype") != "success" or result.get("stop_reason") == "refusal":
+        raise ClaudeUnavailable(UNFINISHED)
+    usage = result.get("usage") or {}
+    return Answer(
+        text=str(result.get("result") or ""),
+        data=result.get("structured_output"),
+        model=model,
+        input_tokens=sum(
+            usage.get(k) or 0
+            for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+        ),
+        output_tokens=usage.get("output_tokens") or 0,
+        pages=pages,
+    )
+
+
+def ask(system, prompt, *, schema=None, search=False, timeout=600):
+    """One complete answer. Claude can search the web if told to, and do nothing else."""
+    if not ready():
+        raise ClaudeUnavailable(NOT_CONNECTED)
+    # Data goes through standard input: other programs can see a command's arguments.
+    arguments = [
+        "-p", "--model", MODEL, "--effort", "medium", "--system-prompt", system,
+        "--tools", "WebSearch" if search else "", "--strict-mcp-config",
+        "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
+        "--output-format", "stream-json", "--verbose",
+    ]  # fmt: skip
+    if search:
+        arguments += ["--allowedTools", "WebSearch"]
+    if schema:
+        arguments += ["--json-schema", json.dumps(schema)]
+    try:
+        with _one:
+            output = _execute(arguments, prompt, timeout)
+    except subprocess.TimeoutExpired:
+        raise ClaudeUnavailable("Claude took too long. Try again.") from None
+    except OSError:
+        raise ClaudeUnavailable(NOT_CONNECTED) from None
+    answer = read(output)
+    if schema and not isinstance(answer.data, dict):
+        raise ClaudeUnavailable(UNFINISHED)
+    return answer

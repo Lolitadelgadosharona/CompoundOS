@@ -219,14 +219,11 @@ external LLM provider.
 
 ### Provider setup
 
-```bash
-# macOS Keychain (preferred)
-# Asks for the key without showing it or saving it in the shell history
-security add-generic-password -U -s compoundos-anthropic -a compoundos -w
+Reviews run through the Claude Code program on your computer, with your own Claude
+plan. API keys are never used. Install Claude Code, then sign in once:
 
-# Or environment variable (requires explicit opt-in)
-export COMPOUNDOS_ALLOW_ENV_CREDENTIALS=1
-export COMPOUNDOS_ANTHROPIC_API_KEY="sk-ant-..."
+```bash
+claude auth login
 ```
 
 ### Frontend

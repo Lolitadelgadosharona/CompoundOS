@@ -1,37 +1,41 @@
-"""A stand-in for the Anthropic client. Synthetic answers only; nothing is sent."""
+"""A stand-in for the Claude Code program. Synthetic answers only; nothing is started."""
 
-from contextlib import contextmanager
-from types import SimpleNamespace as Obj
+import json
 
 
-def reply(text, stop="end_turn", pages=(), searches=0, container=None):
-    content = [
-        Obj(
-            type="web_search_tool_result",
-            content=[Obj(type="web_search_result", url=u, title=t) for u, t in pages],
-        ),
-        Obj(type="text", text=text),
-    ]
-    return Obj(
-        content=content,
-        stop_reason=stop,
-        model="claude-opus-5-6",
-        container=container and Obj(id=container),
-        usage=Obj(
-            input_tokens=100,
-            output_tokens=50,
-            server_tool_use=Obj(web_search_requests=searches),
-        ),
-    )
+def reply(text="", data=None, pages=(), model="claude-opus-test", **result):
+    """What Claude Code prints for one answer."""
+    found = [{"tool_use_id": "t", "content": [{"url": u, "title": t} for u, t in pages]}]
+    events = [
+        {"type": "system", "subtype": "init"},
+        {"type": "user", "tool_use_result": {"query": "q", "results": found}},
+        {"type": "assistant", "message": {"model": model}},
+        {
+            "type": "result", "subtype": "success", "is_error": False, "stop_reason": "end_turn",
+            "result": text, "structured_output": data,
+            "usage": {"input_tokens": 100, "cache_read_input_tokens": 20, "output_tokens": 50},
+            **result,
+        },
+    ]  # fmt: skip
+    return "\n".join(json.dumps(e) for e in events)
 
 
 class FakeClaude:
+    """Install with `FakeClaude(reply(...)).install(monkeypatch)`."""
+
     def __init__(self, *replies):
         self.replies, self.sent = list(replies), []
-        self.beta = Obj(messages=Obj(stream=self.stream))
 
-    @contextmanager
-    def stream(self, **request):
-        # The caller goes on adding to the same list of messages.
-        self.sent.append({**request, "messages": list(request["messages"])})
-        yield Obj(get_final_message=lambda: self.replies.pop(0))
+    def install(self, monkeypatch):
+        from apps.api.services import claude_client
+
+        monkeypatch.setattr(claude_client, "ready", lambda: True)
+        monkeypatch.setattr(claude_client, "_execute", self.execute)
+        return self
+
+    def execute(self, arguments, prompt="", timeout=20):
+        self.sent.append({"arguments": arguments, "prompt": prompt, "timeout": timeout})
+        answer = self.replies.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer

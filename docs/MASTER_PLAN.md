@@ -774,3 +774,6 @@ MC/optimizer后置。DeepSeek与生产market使用/留存授权未确认，不�
   and funds with written reasons, and decided that every recommendation and decision
   must be reviewed by Claude. Claude replaces DeepSeek. The Owner still decides, no
   order capability exists, and Fosun data is still never given to AI providers.
+- 2026-12-23: Owner decided not to pay for the Claude API. Reviews use the Owner's Claude
+  plan through Claude Code on this computer, and start by themselves once a day on the
+  overview and when a stock or fund is opened. No order capability.

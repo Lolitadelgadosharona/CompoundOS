@@ -3,7 +3,8 @@
 CompoundOS gathers the candidates and price facts; Claude checks them against current
 public information and gives a verdict with reasons. No review means no recommendation.
 Nothing here places an order. Amounts, accounts and holdings are not sent, except that
-a rebalancing review sends percentages, and is refused while Fosun assets are included.
+rebalancing reviews and the daily check send percentages, and are refused while Fosun
+assets are included.
 """
 
 from __future__ import annotations
@@ -12,16 +13,23 @@ import json
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy import text
 
-from apps.api.services import claude_client, growth_screen, launch_providers, wealth_goals
+from apps.api.services import (
+    claude_client,
+    growth_screen,
+    launch_providers,
+    portfolio_alerts,
+    wealth_goals,
+)
 from apps.api.services.claude_client import ClaudeUnavailable
 from apps.api.services.instrument_resolver import normalize_symbol
 from apps.api.services.launch_investment import audit, encoded, lock_household
+from apps.api.services.overview import overview
 from apps.api.services.rebalance import exploration_limit, rebalance
 from apps.api.services.valuation import require_ai_allowed
 
@@ -64,9 +72,11 @@ FILING_FACTS = (
 )  # fmt: skip
 SCREEN_AGE = timedelta(days=30)
 # Longer than any real review. A run cut off by closing the app stops blocking after this.
-STUCK_AFTER = timedelta(minutes=20)
+STUCK_AFTER = timedelta(minutes=30)
 OLD_AFTER = timedelta(days=30)
-SEARCHES, MAX_TOKENS, RESUMES = 8, 32_000, 3
+DAILY_NAMES = 12
+# At most 10 minutes for Claude, so waiting for another review still ends before STUCK_AFTER.
+TIMEOUT = 600
 
 SYSTEM = """You are the independent reviewer in a private wealth app used by one person. \
 The app never trades; the owner decides and acts alone. Your job is to stop weak ideas.
@@ -104,6 +114,17 @@ currently known about the holdings. `verdict`: AGREE, CAUTION or DISAGREE with a
 the plan at all. `option`: A, B or NONE. Taxes, fees and lot sizes are not in the figures. \
 If the targets themselves look unwise, say so in `risks`."""
 
+DAILY = """
+Do the owner's daily check. The JSON has the goal, the holdings as percentages of total \
+wealth, how their prices moved in the last day and week, and the alerts the app found. \
+Search for news from the last few days about the holdings that moved most or weigh most.
+`verdict`: CALM when nothing needs the owner, LOOK when something is worth reading, ACT \
+when the owner should decide something soon. Most days are CALM: ordinary price moves are \
+no reason to trade. `points`: at most 5, the most important first, each with a short \
+`title`, a `detail` saying what happened and why it matters, and an `action`, which may be \
+that nothing needs doing. Mention missing or old data that makes the check less certain. \
+`summary`: one or two sentences."""
+
 
 def _object(**properties):
     return {
@@ -137,6 +158,14 @@ PLAN_SCHEMA = _object(
     sources=TEXTS,
     summary=TEXT,
 )
+DAILY_SCHEMA = _object(
+    verdict={"type": "string", "enum": ["CALM", "LOOK", "ACT"]},
+    summary=TEXT,
+    points={"type": "array", "items": _object(title=TEXT, detail=TEXT, action=TEXT)},
+    sources=TEXTS,
+)
+ASKED = {"REBALANCE": (PLAN, PLAN_SCHEMA), "DAILY": (DAILY, DAILY_SCHEMA)}
+INCOMPLETE = "Claude's answer was incomplete. Nothing was approved."
 
 
 def price_facts(symbol, history=None):
@@ -243,6 +272,52 @@ def plan_shape(sent):
     ] + [len(sent["warnings"])]
 
 
+def _moves(symbol):
+    """How one holding's price changed, or None when its prices are unavailable."""
+    try:
+        history = launch_providers.get_history(symbol)
+        closes = [D(str(c)) for c in history["closes"] if c]
+        now = closes[-1]
+        return {
+            "price_as_of": history["as_of"].date().isoformat(),
+            "day_change_pct": str(((now / closes[-2] - 1) * 100).quantize(D("0.1"))),
+            "week_change_pct": str(((now / closes[-6] - 1) * 100).quantize(D("0.1"))),
+        }
+    except (ValueError, KeyError, TypeError, ArithmeticError, IndexError):
+        return None
+
+
+def _day_facts(session, hid):
+    """The state of the portfolio in percentages. No amounts or account names."""
+    held = overview(session, hid)
+    state = portfolio_alerts.overview(session, hid)
+    tracking, performance = state["tracking"], state["performance"]
+    latest = state["latest"]
+    session.commit()
+    rows = [
+        {k: r[k] for k in ("symbol", "weight_pct", "target_pct")} for r in held["holdings"]
+    ]
+    with ThreadPoolExecutor(5) as pool:
+        moves = pool.map(_moves, [r["symbol"] for r in rows[:DAILY_NAMES]])
+        for row, move in zip(rows, moves):
+            row["prices"] = move
+    return {
+        "goal": tracking
+        and {k: tracking[k] for k in ("status", "progress_pct", "months_left")},
+        "performance": {
+            k: performance.get(k)
+            for k in ("status", "since", "return_pct", "current_drawdown_pct", "max_drawdown_pct")
+        },
+        "net_worth_recorded_on": latest and latest["as_of"][:10],
+        "prices_status": held["status"],
+        "cash_pct": held["cash_pct"],
+        "holdings": rows,
+        "alerts": [a["detail"] for a in state["alerts"]["active"]],
+        "not_checked": [a["reason"] for a in state["alerts"]["not_checked"]],
+        "not_set_up": [k for k, done in held["setup"].items() if not done],
+    }
+
+
 def evidence(session, hid, kind, subject):
     """Exactly what Claude will be sent."""
     context = _context(session, hid)
@@ -250,6 +325,9 @@ def evidence(session, hid, kind, subject):
         require_ai_allowed(session, hid)
         plan = rebalance(session, hid, D(subject))
         return {"task": "REBALANCE", "owner": context, **_plan_facts(plan)}
+    if kind == "DAILY":
+        require_ai_allowed(session, hid)
+        return {"task": "DAILY", "owner": context, **_day_facts(session, hid)}
     note = None
     if kind == "RECOMMENDATIONS":
         screen, note = _screen(session, hid)
@@ -265,20 +343,13 @@ def evidence(session, hid, kind, subject):
     return {**sent, "note": note} if note else sent
 
 
-def _pages(messages):
-    """Pages the search tool really returned, so an invented source is never shown."""
-    found = {}
-    for message in messages:
-        for block in message.content:
-            if block.type == "web_search_tool_result" and isinstance(block.content, list):
-                for page in block.content:
-                    if page.url.startswith("https://"):
-                        found[page.url] = page.title
-    return found
-
-
 def _strings(values):
     return [v.strip() for v in values if v.strip()]
+
+
+def _sources(urls, pages):
+    """Only pages the search really returned, so an invented source is never shown."""
+    return [{"url": u, "title": pages[u]} for u in dict.fromkeys(urls) if u in pages]
 
 
 def check(sent, answer, pages):
@@ -286,69 +357,47 @@ def check(sent, answer, pages):
 
     def tidy(item):
         item["reasons"], item["risks"] = _strings(item["reasons"]), _strings(item["risks"])
-        item["sources"] = [
-            {"url": u, "title": pages[u]} for u in dict.fromkeys(item["sources"]) if u in pages
-        ]
+        item["sources"] = _sources(item["sources"], pages)
         return item
 
+    if sent["task"] == "DAILY":
+        answer["points"] = [p for p in answer["points"][:5] if p["title"].strip()]
+        answer["sources"] = _sources(answer["sources"], pages)
+        if not answer["summary"].strip() or (answer["verdict"] != "CALM" and not answer["points"]):
+            raise ClaudeUnavailable(INCOMPLETE)
+        return answer
     if sent["task"] == "REBALANCE":
         tidy(answer)
         if not answer["reasons"]:
-            raise ClaudeUnavailable("Claude's answer was incomplete. Nothing was approved.")
+            raise ClaudeUnavailable(INCOMPLETE)
         return answer
     symbols = [r["symbol"] for r in answer["reviews"]]
     known = {c["symbol"] for c in sent["candidates"]}
     if not symbols or len(set(symbols)) != len(symbols) or not set(symbols) <= known:
-        raise ClaudeUnavailable("Claude's answer was incomplete. Nothing was approved.")
+        raise ClaudeUnavailable(INCOMPLETE)
     for item in map(tidy, answer["reviews"]):
         if not item["reasons"]:
-            raise ClaudeUnavailable("Claude's answer was incomplete. Nothing was approved.")
+            raise ClaudeUnavailable(INCOMPLETE)
         # A recommendation without real reasons and a risk is not one.
         if item["verdict"] == "RECOMMEND" and (len(item["reasons"]) < 2 or not item["risks"]):
             item["verdict"] = "WATCH"
     return answer
 
 
-def ask(sent, found=None):
-    """Send the evidence to Claude, let it search, and return (result, model, cost)."""
-    plan = sent["task"] == "REBALANCE"
-    found = found or claude_client.client()
-    history = [{"role": "user", "content": json.dumps(sent, ensure_ascii=False)}]
-    options, answers, cost = {}, [], D(0)
-    for _ in range(RESUMES + 1):
-        message = claude_client.send(
-            found,
-            system=SYSTEM + (PLAN if plan else PICKS),
-            messages=history,
-            max_tokens=MAX_TOKENS,
-            tools=[
-                {"type": "web_search_20260318", "name": "web_search", "max_uses": SEARCHES}
-            ],
-            output_config={
-                "effort": "medium",
-                "format": {
-                    "type": "json_schema",
-                    "schema": PLAN_SCHEMA if plan else PICKS_SCHEMA,
-                },
-            },
-            **options,
-        )
-        answers.append(message)
-        used = message.usage
-        searches = used.server_tool_use.web_search_requests if used.server_tool_use else 0
-        cost += claude_client.cost(message.model, used.input_tokens, used.output_tokens, searches)
-        if message.container:
-            options["container"] = message.container.id
-        if message.stop_reason != "pause_turn":
-            break
-        history.append({"role": "assistant", "content": message.content})
+def ask(sent):
+    """Send the evidence to Claude, let it search, and return (result, model)."""
+    task, schema = ASKED.get(sent["task"], (PICKS, PICKS_SCHEMA))
+    answer = claude_client.ask(
+        SYSTEM + task,
+        json.dumps(sent, ensure_ascii=False),
+        schema=schema,
+        search=True,
+        timeout=TIMEOUT,
+    )
     try:
-        answer = json.loads(claude_client.final_text(answers[-1]))
-    except ValueError as exc:
-        if isinstance(exc, ClaudeUnavailable):
-            raise
-        raise ClaudeUnavailable("Claude's answer was incomplete. Nothing was approved.") from None
-    return check(sent, answer, _pages(answers)), answers[-1].model, cost
+        return check(sent, answer.data, answer.pages), answer.model
+    except (KeyError, TypeError, AttributeError):
+        raise ClaudeUnavailable(INCOMPLETE) from None
 
 
 def _finish(session, rid, **values):
@@ -356,10 +405,10 @@ def _finish(session, rid, **values):
     session.execute(
         text(
             "UPDATE claude_reviews SET status=:status, error=:error, model=:model, "
-            "result=CAST(:result AS jsonb), cost_usd=:cost, finished_at=clock_timestamp() "
+            "result=CAST(:result AS jsonb), finished_at=clock_timestamp() "
             "WHERE id=:i AND status='RUNNING'"
         ),
-        {"i": rid, "error": None, "model": None, "result": None, "cost": None, **values},
+        {"i": rid, "error": None, "model": None, "result": None, **values},
     )
     session.commit()
 
@@ -379,8 +428,8 @@ def run(session, rid, ask=ask):
         )
         # Saved before sending, and no transaction is held open while Claude works.
         session.commit()
-        result, model, cost = ask(sent)
-        _finish(session, rid, status="DONE", result=encoded(result), model=model, cost=cost)
+        result, model = ask(sent)
+        _finish(session, rid, status="DONE", result=encoded(result), model=model)
     except ValueError as exc:
         _finish(session, rid, status="FAILED", error=str(exc)[:500])
     except Exception:
@@ -404,6 +453,12 @@ def clean_subject(kind, subject):
         return normalize_symbol(subject)
     if kind == "REBALANCE":
         return format(D(subject or "5").normalize(), "f")
+    if kind == "DAILY":
+        # The owner's own date, which can be a day away from UTC.
+        day = date.fromisoformat(subject)
+        if abs((day - datetime.now(timezone.utc).date()).days) > 1:
+            raise ValueError("The daily check is only for today")
+        return day.isoformat()
     return ""
 
 
@@ -411,9 +466,10 @@ def start(session, hid, kind, subject, begin=None):
     """Queue a review and return at once: Claude needs a few minutes."""
     if not claude_client.ready():
         raise ClaudeUnavailable("Claude is not connected yet.")
-    if kind == "REBALANCE":
-        # Say now, not minutes later, when the plan or Fosun's terms do not allow it.
+    # Say now, not minutes later, when the plan or Fosun's terms do not allow it.
+    if kind in ("REBALANCE", "DAILY"):
         require_ai_allowed(session, hid)
+    if kind == "REBALANCE":
         rebalance(session, hid, D(subject))
     lock_household(session, hid)
     running = _latest(session, hid, kind, subject)
@@ -456,7 +512,6 @@ def _latest(session, hid, kind, subject, done=False):
         "sent": row["sent"],
         "result": row["result"],
         "model": row["model"],
-        "cost_usd": str(row["cost_usd"]) if row["cost_usd"] is not None else None,
     }
 
 

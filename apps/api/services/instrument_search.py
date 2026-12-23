@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 
 import httpx
@@ -86,10 +87,60 @@ def _yahoo(query):
     ]
 
 
+def _pinyin(query):
+    """Tencent's public search knows Chinese names by their pinyin, such as "maotai"."""
+    try:
+        response = httpx.get(
+            "https://smartbox.gtimg.cn/s3/",
+            params={"v": "2", "q": query, "t": "all"},
+            timeout=6,
+            follow_redirects=False,
+            headers={"User-Agent": "CompoundOS/0.2 personal-analysis"},
+        )
+        response.raise_for_status()
+        # v_hint="sh~600519~name~initials~type^..." with names as \\uXXXX
+        rows = json.loads(response.text.strip().rstrip(";").removeprefix("v_hint="))
+        return [r for r in map(_from_tencent, rows.split("^")) if r]
+    except (httpx.HTTPError, ValueError):
+        raise InstrumentUnavailable("Search is unavailable now. Try again later.") from None
+
+
+def _from_tencent(row):
+    parts = row.split("~")
+    if len(parts) < 5:
+        return None
+    market, code, name, _, kind = parts[:5]
+    fund = "ETF" in kind or "LOF" in kind or "ETF" in name.upper()
+    if not (fund or kind.startswith("GP")):
+        return None
+    if market == "us":
+        symbol, exchange = code.rsplit(".", 1)[0].upper().replace(".", "-"), "US"
+    elif market == "hk" and re.fullmatch(r"0\d{4}", code):
+        symbol, exchange = f"{int(code):04d}.HK", "Hong Kong"
+    elif market in {"sh", "sz"}:
+        symbol = code + (".SS" if market == "sh" else ".SZ")
+        exchange = "Shanghai" if market == "sh" else "Shenzhen"
+    else:
+        return None
+    return {
+        "symbol": symbol,
+        "name": name,
+        "exchange": exchange,
+        "type": "ETF" if fund else "STOCK",
+    }
+
+
 def suggest(query):
     query = query.strip()
     if not query:
         return []
-    if CHINESE.search(query) and not preview_enabled():
+    if preview_enabled():
+        return _yahoo(query)[:LIMIT]
+    if CHINESE.search(query):
         return _chinese_names(query)[:LIMIT]
-    return _yahoo(query)[:LIMIT]
+    found = _yahoo(query)
+    # An input method separates syllables with a space or an apostrophe.
+    letters = re.sub(r"[\s'’]", "", query)
+    if not found and letters.isascii() and letters.isalpha():
+        found = _pinyin(letters.lower())
+    return found[:LIMIT]

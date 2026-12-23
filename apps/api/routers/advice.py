@@ -13,7 +13,7 @@ from apps.api.services import advice, instrument_search
 from apps.api.services.instrument_resolver import normalize_symbol
 
 router = APIRouter(prefix="/api/advice", tags=["advice"])
-Kind = Literal["RECOMMENDATIONS", "INSTRUMENT", "REBALANCE"]
+Kind = Literal["RECOMMENDATIONS", "INSTRUMENT", "REBALANCE", "DAILY"]
 
 
 class ReviewRequest(BaseModel):
@@ -55,7 +55,7 @@ def review(
 
 @router.post("/review", status_code=202)
 def start(body: ReviewRequest, session: Session = Depends(get_session)):
-    """The Owner asks for one review. It costs money, so nothing starts it automatically."""
+    """Start one review. Each uses some of the Owner's Claude plan."""
     return guarded(
         advice.start, session, household(session), body.kind, subject_of(body.kind, body.subject)
     )
