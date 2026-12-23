@@ -768,3 +768,5 @@ MC/optimizer后置。DeepSeek与生产market使用/留存授权未确认，不�
   screen. Both are advisory displays with no order capability.
 - 2026-12-23: Owner authorized preparing a single-Owner server deployment with
   HTTPS, sign-in, encrypted backups and email alerts.
+- 2026-12-23: Owner decided to run CompoundOS only on their own computer. The server
+  setup is kept but not in use; do not deploy it unless the Owner asks again.
