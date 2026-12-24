@@ -101,6 +101,17 @@ address. It uses the `compoundos` database on `127.0.0.1:5432`, not a Docker
 one, and never migrates by itself. Everything listens on `127.0.0.1` only,
 because development mode has no login. Stop it with Ctrl+C.
 
+On a Mac you can start it with a double click instead. This puts a CompoundOS app on
+the desktop:
+
+```bash
+scripts/desktop/install.sh
+```
+
+The app starts everything and opens the page. Quit it from the Dock to stop CompoundOS.
+It does not start by itself at login. Its log is `~/Library/Logs/CompoundOS.log`. Run
+the script again after moving this folder.
+
 ### Portfolio alerts
 
 The Goals page (`/goals`) checks four things: one holding above your limit, a mix

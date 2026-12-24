@@ -1,5 +1,11 @@
 # Changelog
 
+## Desktop app for Mac (2026-12-23)
+
+- `scripts/desktop/install.sh` puts a CompoundOS app on the desktop. A double click starts
+  CompoundOS and opens the page, and quitting the app stops it. It no longer depends on a
+  terminal window staying open. It never starts by itself.
+
 ## Claude with the Owner's plan, daily check, pinyin search (2026-12-23)
 
 - Reviews no longer use the paid Claude API. They run the Claude Code program on this
