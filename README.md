@@ -121,9 +121,14 @@ published investment policy and your goal. A check that cannot run is listed wit
 the reason.
 
 Turn on Mac notifications on the same page. The worker started by
-`scripts/start-local.sh` checks every 30 minutes, so notifications arrive only
+`scripts/start-local.sh` checks every 15 minutes, so notifications arrive only
 while it is running. They contain no amounts or holdings and go to no outside
 service. For fresh data, enable the daily net worth job on the Automation page.
+
+While notifications are on, the worker also refreshes prices and records net worth every
+15 minutes during US trading hours, once you have a goal and holdings. A fall below your
+limit is therefore noticed the same day. The fall is measured on everything you recorded,
+cash included, from its highest daily value. Quiet hours delay an alert.
 
 ### Rebalancing and growth ideas
 

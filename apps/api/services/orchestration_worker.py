@@ -328,7 +328,7 @@ class StaleRunReaper:
 # ---------------------------------------------------------------------------
 
 
-ALERT_CHECK_SECONDS = 1800
+ALERT_CHECK_SECONDS = 900
 
 
 class OrchestrationWorker:
@@ -375,11 +375,19 @@ class OrchestrationWorker:
         if time.monotonic() < self._next_alert_check:
             return
         self._next_alert_check = time.monotonic() + ALERT_CHECK_SECONDS
-        from apps.api.services.portfolio_alerts import notify
+        from apps.api.services.portfolio_alerts import notify, watch
 
         with self._session_factory() as session:
             try:
-                for hid in session.execute(text("SELECT id FROM household_profiles")).scalars():
+                for hid in (
+                    session.execute(text("SELECT id FROM household_profiles")).scalars().all()
+                ):
+                    try:
+                        watch(session, hid)
+                    except Exception:
+                        # Older values can still raise an alert.
+                        session.rollback()
+                        logger.exception("Net worth refresh failed")
                     notify(session, hid)
             except Exception:
                 session.rollback()

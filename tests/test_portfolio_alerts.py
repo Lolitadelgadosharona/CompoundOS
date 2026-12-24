@@ -242,3 +242,54 @@ def test_alerts_reach_the_owner_in_chinese(monkeypatch):
         assert "{" not in body and any("\u4e00" <= c <= "\u9fff" for c in body), body
     assert ns.to_chinese("Test: portfolio alerts will look like this.").startswith("测试")
     assert ns.to_chinese("Something new") == "Something new"
+
+
+@pytest.mark.postgres
+def test_fall_is_noticed_during_us_trading(db_session, setup, monkeypatch):  # noqa: F811
+    hid, _, _, _ = setup
+    today = datetime.now(timezone.utc)
+    monday = (today - timedelta(days=today.weekday())).replace(hour=15, minute=30)
+    calls = []
+    monkeypatch.setattr(alerts.goals, "refresh_sources", lambda *a: calls.append("refresh") or [])
+    monkeypatch.setattr(
+        alerts.goals, "capture_snapshot", lambda *a, **k: calls.append(k["origin"])
+    )
+
+    db_session.execute(text("DELETE FROM wealth_goals"))
+    alerts.set_notifications(db_session, True, "UTC")
+    assert not alerts.watch(db_session, hid, monday)  # no goal, so no accepted fall
+    set_goal(db_session, hid)
+    alerts.set_notifications(db_session, False, "UTC")
+    assert not alerts.watch(db_session, hid, monday)  # alerts are off
+    alerts.set_notifications(db_session, True, "UTC")
+    assert not alerts.watch(db_session, hid, monday.replace(hour=3))  # market closed
+    assert not alerts.watch(db_session, hid, monday - timedelta(days=1))  # Sunday
+    assert not alerts.watch(db_session, hid, monday)  # nothing held
+    assert calls == []
+
+    hold(db_session, hid, holding("ZZA"))
+    assert alerts.watch(db_session, hid, monday)
+    assert calls == ["refresh", "SCHEDULED"]
+    add_snapshot(db_session, hid, monday, 1000)
+    assert not alerts.watch(db_session, hid, monday + timedelta(minutes=10))
+    assert alerts.watch(db_session, hid, monday + timedelta(minutes=15))
+
+
+@pytest.mark.postgres
+def test_failed_refresh_does_not_stop_alerts(db_session, setup, monkeypatch):  # noqa: F811
+    from apps.api.services.orchestration_worker import OrchestrationWorker
+
+    hid, _, _, _ = setup
+    seen = []
+    worker = OrchestrationWorker(
+        db_session.get_bind().url.render_as_string(hide_password=False), executor=object()
+    )
+
+    def broken(*_):
+        raise RuntimeError("synthetic")
+
+    monkeypatch.setattr(alerts, "watch", broken)
+    monkeypatch.setattr(alerts, "notify", lambda _, h: seen.append(h))
+    worker._check_portfolio_alerts()
+    worker._engine.dispose()
+    assert seen == [hid]

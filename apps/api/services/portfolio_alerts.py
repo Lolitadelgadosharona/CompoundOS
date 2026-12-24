@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
@@ -24,6 +25,7 @@ from apps.api.services.valuation import RecommendationUnavailable, load_valuatio
 SOURCE = "portfolio"
 REMIND_AFTER = timedelta(days=7)
 RETRY_AFTER = timedelta(hours=6)
+WATCH_EVERY = timedelta(minutes=14)  # a little under the worker's 15 minute check
 # Must match ck_accounts_capital_bucket.
 PURPOSES = ("CORE", "EXPLORATION", "CASH_RESERVE", "RETIREMENT", "OTHER")
 
@@ -239,6 +241,37 @@ def send_test():
 class _Adapter:
     def __init__(self, send):
         self.send = send
+
+
+def _us_market_open(now):
+    """Regular hours plus 15 minutes for delayed quotes. Holidays only cost a refresh."""
+    local = now.astimezone(ZoneInfo("America/New_York"))
+    return local.weekday() < 5 and (9, 30) <= (local.hour, local.minute) < (16, 16)
+
+
+def watch(session, hid, now=None):
+    """Record net worth during US trading, so a fall is noticed the same day.
+
+    Only when alerts are on, a goal sets the accepted fall, and something is held.
+    """
+    now = now or datetime.now(timezone.utc)
+    if not _us_market_open(now) or not goals.current_goal(session, hid):
+        return False
+    if not _allowed(session.query(NotificationPreferences).first()):
+        return False
+    held, last = session.execute(
+        text(
+            "SELECT EXISTS(SELECT 1 FROM positions p JOIN accounts a ON a.id=p.account_id "
+            "JOIN portfolios f ON f.id=a.portfolio_id WHERE f.household_id=:h AND p.is_latest),"
+            "(SELECT max(as_of) FROM net_worth_snapshots WHERE household_id=:h)"
+        ),
+        {"h": hid},
+    ).one()
+    if not held or (last and now - last < WATCH_EVERY):
+        return False
+    failures = goals.refresh_sources(session, hid)
+    goals.capture_snapshot(session, hid, origin="SCHEDULED", failures=failures)
+    return True
 
 
 def notify(session, hid, now=None, send=None):
