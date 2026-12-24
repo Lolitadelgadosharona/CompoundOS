@@ -8,6 +8,7 @@ export type ReviewItem = {
   change_mind: string;
   confidence: "LOW" | "MEDIUM" | "HIGH";
   sources: { url: string; title: string }[];
+  horizon?: "LONG_TERM" | "TREND" | "NONE";
 };
 export type PlanReview = {
   verdict: "AGREE" | "CAUTION" | "DISAGREE";
@@ -32,11 +33,18 @@ export type Facts = {
   price_as_of: string;
   year_change_pct: string | null;
   largest_fall_pct: string;
+  trend?: {
+    signal: "NEW_UPTREND" | "NEW_HIGH" | "UPTREND" | "NONE";
+    above_200_day_average_pct: number;
+    below_year_high_pct: number;
+    six_month_change_pct: number;
+  } | null;
 };
-export type Kind = "RECOMMENDATIONS" | "INSTRUMENT" | "REBALANCE" | "DAILY";
+export type Scan = { companies_listed: number; companies_checked: number; companies_passed: number; prices_found: number; new_trends: number };
+export type Kind = "RECOMMENDATIONS" | "INSTRUMENT" | "REBALANCE" | "DAILY" | "SCAN";
 type Attempt = { id: string; status: "RUNNING" | "DONE" | "FAILED"; error: string | null; created_at: string };
 export type Review = Attempt & {
-  sent: { candidates?: Facts[]; note?: string };
+  sent: { candidates?: Facts[]; note?: string; scan?: Scan };
   result: { reviews: ReviewItem[]; summary: string } | PlanReview | DayReview;
   model: string;
 };

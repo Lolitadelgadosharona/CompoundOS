@@ -163,3 +163,24 @@ it("shows the daily check", async () => {
   expect(await screen.findByText("– Worth a look")).toBeTruthy();
   expect(screen.getByText("ZZA fell")).toBeTruthy();
 });
+
+it("shows what the market scan checked and why a company stands out", async () => {
+  const trend = { signal: "NEW_UPTREND", above_200_day_average_pct: 12, below_year_high_pct: 3, six_month_change_pct: 25 };
+  const review = {
+    id: "1", status: "DONE", error: null, created_at: "2026-12-23T22:00:00Z", model: "claude-opus-test",
+    sent: {
+      candidates: [{ symbol: "ZZA", name: "Synthetic", currency: "USD", price: "10", price_as_of: "2026-12-23", year_change_pct: "5", largest_fall_pct: "9", trend }],
+      scan: { companies_listed: 6000, companies_checked: 4400, companies_passed: 400, prices_found: 402, new_trends: 30 },
+    },
+    result: {
+      summary: "x",
+      reviews: [{ symbol: "ZZA", verdict: "RECOMMEND", role: "GROWTH", horizon: "LONG_TERM", reasons: ["a", "b"], risks: ["c"], change_mind: "", confidence: "LOW", sources: [] }],
+    },
+  };
+  api(() => ({ ready: true, latest: review, review, changed: false, old: false }));
+  render(<ClaudeReview kind="SCAN" />);
+  expect(await screen.findByText("Uptrend just started")).toBeTruthy();
+  expect(screen.getByText("Could be held for years")).toBeTruthy();
+  expect(screen.getByText(/4,400 US companies checked, 400 passed/)).toBeTruthy();
+  expect(screen.getByText(/25\.0%/)).toBeTruthy();
+});

@@ -248,6 +248,7 @@ def test_recommendation_review(api_client, db_session, setup, connected, monkeyp
     assert out["candidates"][0]["largest_fall_pct"] == "20.0"
     # Percentages and years only.
     assert set(out["owner"]) == {
+        "focus",
         "today",
         "years_to_goal",
         "planning_return_pct",

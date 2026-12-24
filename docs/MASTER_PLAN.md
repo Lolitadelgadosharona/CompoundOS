@@ -777,3 +777,5 @@ MC/optimizer后置。DeepSeek与生产market使用/留存授权未确认，不�
 - 2026-12-23: Owner decided not to pay for the Claude API. Reviews use the Owner's Claude
   plan through Claude Code on this computer, and start by themselves once a day on the
   overview and when a stock or fund is opened. No order capability.
+- 2026-12-23: Owner asked for a daily look through US stocks with a notification when Claude
+  recommends one, focused on the S&P 500 and Nasdaq-100. It suggests; the Owner decides.

@@ -1435,5 +1435,21 @@
  "Needs your decision": "需要你做决定",
  "Sent to Claude: your holdings and cash in percent, their recent price moves, progress to your goal and the alerts. No amounts or account names.": "发送给 Claude 的内容：以百分比表示的持仓和现金、近期涨跌、目标进度和提醒。不含金额和账户名称。",
  "Ask Claude to check today": "请 Claude 检查今天的情况",
- "Claude's daily check": "Claude 每日检查"
+ "Claude's daily check": "Claude 每日检查",
+ "Could be held for years": "可以考虑长期持有",
+ "Depends on the recent trend": "主要看近期趋势",
+ "Uptrend just started": "刚转为上升趋势",
+ "First one-year high in two months": "两个月来首次创一年新高",
+ "In an uptrend": "处于上升趋势",
+ "No uptrend": "没有上升趋势",
+ "Change over 6 months": "近 6 个月涨跌",
+ "Below its one-year high": "比一年最高价低",
+ "Sent to Claude: the candidates with prices, trends and filing figures, your years to the goal, planned return, accepted fall and exploratory limit. No amounts, accounts or holdings.": "发给 Claude 的内容：候选股票的价格、趋势和财报数据，以及你距离目标的年数、计划回报、能接受的跌幅和探索上限。不含金额、账户和持仓。",
+ "Scan US companies now": "现在扫描美股",
+ "Daily scan of US stocks": "每日美股扫描",
+ "New idea to consider": "发现新机会",
+ "Claude recommends a company from today's scan. Open Ideas in CompoundOS.": "今天的扫描中有 Claude 推荐的公司，请打开 CompoundOS 的“建议”页查看。",
+ "After each US trading day CompoundOS checks the companies that file with the SEC for growth and profit, then looks for a trend that has just started or strong long-term growth. Claude studies up to 10 of them, and the S&P 500 and Nasdaq-100 funds. You get a notification when it recommends a company.": "每个美股交易日收盘后，CompoundOS 会检查向美国证监会提交财报的公司，先看增长和盈利，再找刚开始上涨或长期增长强的股票。Claude 会细查其中最多 10 只，以及标普 500 和纳斯达克 100 基金。有推荐的公司时会通知你。",
+ "Nobody can know in advance which shares will rise. Many trends fail, and single companies can fall by half or more. Banks, insurers, property companies, companies without profit and most foreign companies are left out.": "没有人能提前知道哪只股票会涨。很多趋势会失败，单只股票可能跌掉一半以上。银行、保险、地产、没有盈利的公司和大多数外国公司不在扫描范围内。",
+ "{#} US companies checked, {#} passed on growth and profit, {#} of them with a new trend.": "检查了 {1} 家美国公司，{2} 家通过增长和盈利要求，其中 {3} 家出现新趋势。"
 }

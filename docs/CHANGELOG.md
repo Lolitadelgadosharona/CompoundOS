@@ -1,5 +1,19 @@
 # Changelog
 
+## Daily scan of US stocks (2026-12-23)
+
+- After each US trading day the worker checks every company that files with the SEC
+  (about 4,400) for growing sales, profit and cash flow, then the share prices of those
+  that pass for a trend that has just started or strong long-term growth. Claude studies up
+  to 10 companies and the S&P 500 and Nasdaq-100 funds (kind `SCAN`, migration 0045).
+- It runs once a trading day while notifications are on, a goal is set and Claude is
+  connected, or when the app is next opened. It can be started by hand on the Ideas page.
+- A Mac notification follows when Claude recommends a company. It names none. A company
+  without a page Claude really read is never recommended. No order capability.
+- A company shown to Claude is left out of the scan for 14 days.
+- Reviews now know that the Owner prefers the S&P 500 and Nasdaq-100.
+- Fixed: a price-to-sales ratio is no longer shown when a filing gives shares in thousands.
+
 ## Falls noticed during the trading day (2026-12-23)
 
 - Fixed: scheduled jobs could not start in a database created by an early version, because

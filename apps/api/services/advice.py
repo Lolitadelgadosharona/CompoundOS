@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
 
@@ -23,6 +24,7 @@ from apps.api.services import (
     claude_client,
     growth_screen,
     launch_providers,
+    market_scan,
     portfolio_alerts,
     wealth_goals,
 )
@@ -75,6 +77,10 @@ SCREEN_AGE = timedelta(days=30)
 STUCK_AFTER = timedelta(minutes=30)
 OLD_AFTER = timedelta(days=30)
 DAILY_NAMES = 12
+# A company the scan showed Claude is left out for this long, so new ones get a turn.
+SCAN_AGAIN = timedelta(days=14)
+# The owner's own words on 2026-12-23. A preference for the reviewer, not a limit.
+FOCUS = "S&P 500 and Nasdaq-100 index funds first, then US companies with room to grow"
 # At most 10 minutes for Claude, so waiting for another review still ends before STUCK_AFTER.
 TIMEOUT = 600
 
@@ -92,6 +98,7 @@ investigation, a vote or a takeover, search for its latest status and give that 
 - Past growth and past returns do not show future returns. Never promise or imply a return.
 - `max_accepted_fall_pct` is the largest fall the owner accepts for all their money, and \
 `max_exploratory_pct` the largest share for single growth companies. Null means not set.
+- `focus` is what the owner prefers. Give it weight, but say so when it adds risk or overlap.
 - Write all prose in Simplified Chinese, in short plain sentences a non-expert understands."""
 
 PICKS = """
@@ -107,6 +114,20 @@ recommend at most 8, covering different roles and markets, and give the others o
 reason. `role`: CORE for broad long-term holdings, DEFENSIVE for bonds, cash-like funds \
 and gold, GROWTH for single companies and narrow funds. `change_mind`: what would change \
 your verdict. `summary`: the overall conclusion in two or three sentences."""
+
+SCAN = """
+Review what today's scan of US-listed companies found. All single companies passed a floor \
+for sales growth, profit and cash flow. `trend.signal` is arithmetic on past prices: \
+NEW_UPTREND (the 50-day average has just risen above the 200-day average), NEW_HIGH (first \
+one-year high in two months) or UPTREND. Trends often fail, so a trend alone is never a \
+reason to recommend. VOO and QQQ are there every day: say whether a long-term owner has a \
+reason to change regular buying; `below_year_high_pct` shows how far each is below its high.
+Search for each company: what changed, latest results and guidance, valuation, debts, and why \
+the price moved.
+`horizon`: LONG_TERM when the business could be worth holding for many years, TREND when the \
+case depends mostly on the recent change, NONE when there is no case. For a TREND, \
+`change_mind` must say what would show that the idea has failed. Recommend at most 3 single \
+companies, and none on most days.""" + PICKS
 
 PLAN = """
 Review a rebalancing calculation. Shares are percentages of total wealth. Option A puts \
@@ -151,6 +172,11 @@ REVIEW = _object(
     sources=TEXTS,
 )
 PICKS_SCHEMA = _object(reviews={"type": "array", "items": REVIEW}, summary=TEXT)
+SCAN_REVIEW = _object(
+    **REVIEW["properties"],
+    horizon={"type": "string", "enum": ["LONG_TERM", "TREND", "NONE"]},
+)
+SCAN_SCHEMA = _object(reviews={"type": "array", "items": SCAN_REVIEW}, summary=TEXT)
 PLAN_SCHEMA = _object(
     verdict={"type": "string", "enum": ["AGREE", "CAUTION", "DISAGREE"]},
     option={"type": "string", "enum": ["A", "B", "NONE"]},
@@ -166,7 +192,11 @@ DAILY_SCHEMA = _object(
     points={"type": "array", "items": _object(title=TEXT, detail=TEXT, action=TEXT)},
     sources=TEXTS,
 )
-ASKED = {"REBALANCE": (PLAN, PLAN_SCHEMA), "DAILY": (DAILY, DAILY_SCHEMA)}
+ASKED = {
+    "REBALANCE": (PLAN, PLAN_SCHEMA),
+    "DAILY": (DAILY, DAILY_SCHEMA),
+    "SCAN": (SCAN, SCAN_SCHEMA),
+}
 INCOMPLETE = "Claude's answer was incomplete. Nothing was approved."
 
 
@@ -201,6 +231,7 @@ def _context(session, hid):
     today = datetime.now(timezone.utc).date()
     return {
         "today": today.isoformat(),
+        "focus": FOCUS,
         "years_to_goal": round((goal["target_date"] - today).days / 365.25, 1) if goal else None,
         "planning_return_pct": str(goal["planning_return_pct"]) if goal else None,
         "max_accepted_fall_pct": str(goal["max_drawdown_pct"]) if goal else None,
@@ -237,6 +268,31 @@ def _candidates(symbols, filings):
 
     with ThreadPoolExecutor(5) as pool:
         return [f for f in pool.map(load, symbols) if f]
+
+
+def _recently_scanned(session, hid):
+    rows = session.execute(
+        text(
+            "SELECT DISTINCT r->>'symbol' FROM claude_reviews c, "
+            "jsonb_array_elements(c.result->'reviews') r WHERE c.household_id=:h "
+            "AND c.kind='SCAN' AND c.status='DONE' AND c.created_at>:s"
+        ),
+        {"h": hid, "s": datetime.now(timezone.utc) - SCAN_AGAIN},
+    )
+    return {s for s in rows.scalars() if s not in market_scan.INDEXES}
+
+
+def _scan_facts(session, hid):
+    """Today's candidates from all US companies that file with the SEC."""
+    screen = growth_screen.latest(session, hid)
+    skip = _recently_scanned(session, hid)
+    # End the read before the downloads, so no transaction stays open.
+    session.commit()
+    found = market_scan.scan(growth_screen.rules(screen and screen["criteria"]), skip)
+    rows, indexes = found.pop("rows"), found.pop("indexes")
+    trends = {**indexes, **{r["symbol"]: r["trend"] for r in rows}}
+    candidates = _candidates(dict.fromkeys(trends), _filings({"rows": rows}))
+    return found, [{**c, "trend": trends[c["symbol"]]} for c in candidates]
 
 
 def _plan_facts(plan):
@@ -330,6 +386,11 @@ def evidence(session, hid, kind, subject):
     if kind == "DAILY":
         require_ai_allowed(session, hid)
         return {"task": "DAILY", "owner": context, **_day_facts(session, hid)}
+    if kind == "SCAN":
+        found, candidates = _scan_facts(session, hid)
+        if not candidates:
+            raise ValueError("Prices are unavailable now. Try again later.")
+        return {"task": kind, "owner": context, "scan": found, "candidates": candidates}
     note = None
     if kind == "RECOMMENDATIONS":
         screen, note = _screen(session, hid)
@@ -382,6 +443,14 @@ def check(sent, answer, pages):
             raise ClaudeUnavailable(INCOMPLETE)
         # A recommendation without real reasons and a risk is not one.
         if item["verdict"] == "RECOMMEND" and (len(item["reasons"]) < 2 or not item["risks"]):
+            item["verdict"] = "WATCH"
+        # The scan can prompt someone to act, so a company needs a page that was really read.
+        if (
+            sent["task"] == "SCAN"
+            and item["symbol"] not in market_scan.INDEXES
+            and item["verdict"] == "RECOMMEND"
+            and not item["sources"]
+        ):
             item["verdict"] = "WATCH"
     return answer
 
@@ -486,6 +555,35 @@ def start(session, hid, kind, subject, begin=None):
     session.commit()
     (begin or _start_thread)(rid)
     return _latest(session, hid, kind, subject)
+
+
+def last_close(now):
+    """The latest weekday 16:30 in New York, when the day's closing prices are out."""
+    local = now.astimezone(ZoneInfo("America/New_York"))
+    close = local.replace(hour=16, minute=30, second=0, microsecond=0)
+    while close > local or close.weekday() > 4:
+        close -= timedelta(days=1)
+    return close
+
+
+def scan_if_due(session, hid, now=None, begin=None):
+    """Start the scan once after each US trading day, or later when the app was closed.
+
+    Only while the Owner has notifications on and a goal. One try a day: a failure is
+    shown on the page and can be repeated there.
+    """
+    now = now or datetime.now(timezone.utc)
+    if not portfolio_alerts.notification_state(session)["enabled"]:
+        return False
+    if not wealth_goals.current_goal(session, hid):
+        return False
+    last = _latest(session, hid, "SCAN", "")
+    if last and datetime.fromisoformat(last["created_at"]) >= last_close(now):
+        return False
+    if not claude_client.ready():
+        return False
+    start(session, hid, "SCAN", "", begin)
+    return True
 
 
 def _latest(session, hid, kind, subject, done=False):

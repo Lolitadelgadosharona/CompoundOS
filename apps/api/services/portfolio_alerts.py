@@ -25,6 +25,7 @@ from apps.api.services.valuation import RecommendationUnavailable, load_valuatio
 SOURCE = "portfolio"
 REMIND_AFTER = timedelta(days=7)
 RETRY_AFTER = timedelta(hours=6)
+IDEA_AGE = timedelta(days=3)
 WATCH_EVERY = timedelta(minutes=14)  # a little under the worker's 15 minute check
 # Must match ck_accounts_capital_bucket.
 PURPOSES = ("CORE", "EXPLORATION", "CASH_RESERVE", "RETIREMENT", "OTHER")
@@ -274,6 +275,55 @@ def watch(session, hid, now=None):
     return True
 
 
+def _new_ideas(session, hid, now):
+    """Companies Claude recommended in the latest market scan, if it is recent."""
+    rows = session.execute(
+        text(
+            "SELECT r->>'symbol' FROM (SELECT result,created_at FROM claude_reviews "
+            "WHERE household_id=:h AND kind='SCAN' AND status='DONE' "
+            "ORDER BY created_at DESC LIMIT 1) c, jsonb_array_elements(c.result->'reviews') r "
+            "WHERE c.created_at>:s AND r->>'verdict'='RECOMMEND' "
+            "AND r->>'symbol' NOT IN ('VOO','QQQ') ORDER BY 1"
+        ),
+        {"h": hid, "s": now - IDEA_AGE},
+    )
+    return list(rows.scalars())
+
+
+def _send_once(session, hid, kind, keys, now, send):
+    """Send unless the same thing was sent this week or failed a few hours ago."""
+    entity = hashlib.sha256(keys.encode()).hexdigest()[:16]
+    fingerprint = ns.compute_fingerprint(SOURCE, kind, "warning", hid, entity)
+    recent = (
+        session.query(NotificationEvent)
+        .filter(
+            NotificationEvent.fingerprint == fingerprint,
+            (
+                (NotificationEvent.delivery_status == "delivered")
+                & (NotificationEvent.occurred_at > now - REMIND_AFTER)
+            )
+            | (
+                (NotificationEvent.delivery_status == "failed")
+                & (NotificationEvent.occurred_at > now - RETRY_AFTER)
+            ),
+        )
+        .first()
+    )
+    if recent:
+        return False
+    event = ns.dispatch_notification(
+        session,
+        SOURCE,
+        kind,
+        "warning",
+        household_id=hid,
+        entity_id=entity,
+        now=now,
+        adapter=_Adapter(send),
+    )
+    return event.delivery_status == "delivered"
+
+
 def notify(session, hid, now=None, send=None):
     """Send each new problem once, then weekly while it lasts. Safe to call often."""
     now = now or datetime.now(timezone.utc)
@@ -290,35 +340,9 @@ def notify(session, hid, now=None, send=None):
     for kind in dict.fromkeys(a["kind"] for a in active):
         # A second holding over the limit is new; the same set again is not.
         keys = "|".join(sorted(a["key"] for a in active if a["kind"] == kind))
-        entity = hashlib.sha256(keys.encode()).hexdigest()[:16]
-        fingerprint = ns.compute_fingerprint(SOURCE, kind, "warning", hid, entity)
-        recent = (
-            session.query(NotificationEvent)
-            .filter(
-                NotificationEvent.fingerprint == fingerprint,
-                (
-                    (NotificationEvent.delivery_status == "delivered")
-                    & (NotificationEvent.occurred_at > now - REMIND_AFTER)
-                )
-                | (
-                    (NotificationEvent.delivery_status == "failed")
-                    & (NotificationEvent.occurred_at > now - RETRY_AFTER)
-                ),
-            )
-            .first()
-        )
-        if recent:
-            continue
-        event = ns.dispatch_notification(
-            session,
-            SOURCE,
-            kind,
-            "warning",
-            household_id=hid,
-            entity_id=entity,
-            now=now,
-            adapter=_Adapter(send),
-        )
-        if event.delivery_status == "delivered":
+        if _send_once(session, hid, kind, keys, now, send):
             sent.append(kind)
+    ideas = _new_ideas(session, hid, now)
+    if ideas and _send_once(session, hid, "opportunity", "|".join(ideas), now, send):
+        sent.append("opportunity")
     return sent

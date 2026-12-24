@@ -69,6 +69,16 @@ def _get(client, path, optional=False):
         raise ScreenUnavailable("SEC data is unavailable now. Try again later.") from None
 
 
+def fetch_json(client, url):
+    """One public SEC file outside the data service."""
+    try:
+        response = client.get(url)
+        response.raise_for_status()
+        return response.json()
+    except (httpx.HTTPError, ValueError):
+        raise ScreenUnavailable("SEC data is unavailable now. Try again later.") from None
+
+
 def _yearly_steps(rows):
     """Values one year apart, newest first. None when a period is missing or irregular."""
     if any(r is None for r in rows):
@@ -177,7 +187,10 @@ def price_facts(history, row):
     shares = row["shares"]
     # A split after the filing would make the share count wrong, so no ratio is shown.
     if shares and not any(s.date() > date.fromisoformat(shares["end"]) for s in history["splits"]):
-        facts["price_to_sales"] = history["price"] * shares["val"] / row["revenue"]
+        ratio = history["price"] * shares["val"] / row["revenue"]
+        # Some companies file the share count in thousands, which gives a tiny ratio.
+        if ratio >= D("0.05"):
+            facts["price_to_sales"] = ratio
     return facts
 
 
@@ -187,8 +200,15 @@ def _round(value):
     return value.isoformat() if isinstance(value, datetime) else value
 
 
-def fetch(criteria, today=None, transport=None):
-    year, quarter = periods(today or datetime.now(timezone.utc).date())
+def sec_client(transport=None):
+    # The SEC asks automated clients to identify themselves; a contact is the Owner's choice.
+    contact = os.getenv("COMPOUNDOS_SEC_CONTACT", "").strip()
+    agent = "CompoundOS/0.2 personal-analysis" + (f" {contact}" if contact else "")
+    return httpx.Client(timeout=20, headers={"User-Agent": agent}, transport=transport)
+
+
+def load_frames(client, pool, year, quarter):
+    """The figures `select` needs, for every company that files with the SEC."""
     y, q = quarter
     previous = (y - 1, 4) if q == 1 else (y, q - 1)
     years = [f"CY{year - n}" for n in range(3)]
@@ -200,66 +220,71 @@ def fetch(criteria, today=None, transport=None):
         ("WeightedAverageNumberOfDilutedSharesOutstanding", quarters[0], "shares"),
         ("WeightedAverageNumberOfDilutedSharesOutstanding", quarters[2], "shares"),
     ]
-    # The SEC asks automated clients to identify themselves; a contact is the Owner's choice.
-    contact = os.getenv("COMPOUNDOS_SEC_CONTACT", "").strip()
-    agent = "CompoundOS/0.2 personal-analysis" + (f" {contact}" if contact else "")
-    with (
-        httpx.Client(timeout=20, headers={"User-Agent": agent}, transport=transport) as client,
-        ThreadPoolExecutor(WORKERS) as pool,
-    ):
 
-        def frame(item):
-            concept, period, unit = item
-            data = _get(
-                client, f"/api/xbrl/frames/us-gaap/{concept}/{unit}/{period}.json", "Q" in period
-            )
-            return (concept, period), {r["cik"]: r for r in (data or {}).get("data", [])}
+    def frame(item):
+        concept, period, unit = item
+        data = _get(
+            client, f"/api/xbrl/frames/us-gaap/{concept}/{unit}/{period}.json", "Q" in period
+        )
+        return (concept, period), {r["cik"]: r for r in (data or {}).get("data", [])}
 
-        frames = dict(pool.map(frame, wanted))
+    return dict(pool.map(frame, wanted))
+
+
+def is_common(ticker, exchange):
+    """Common shares only: "-P" and similar suffixes are preferred shares or warrants."""
+    return exchange in EXCHANGES and bool(re.fullmatch(r"[A-Z]{1,5}(-[ABC])?", ticker or ""))
+
+
+def add_profile(client, row):
+    """The row with its listing and industry, or None when it does not belong here."""
+    data = _get(client, f"/submissions/CIK{row['cik']:010d}.json", True) or {}
+    listings = [
+        (t, e)
+        for t, e in zip(data.get("tickers") or [], data.get("exchanges") or [])
+        if is_common(t, e)
+    ]
+    sic = str(data.get("sic") or "")
+    # Banks, insurers, funds and property companies report revenue differently.
+    if not listings or not sic or 6000 <= int(sic) <= 6799:
+        return None
+    state = str(data.get("stateOfIncorporation") or "")
+    return {
+        **row,
+        # Foreign companies often trade as depositary shares, each worth several
+        # reported shares, so their share count cannot be matched to the price.
+        "shares": row["shares"] if re.fullmatch("[A-Z]{2}", state) else None,
+        "symbol": listings[0][0],
+        "exchange": listings[0][1],
+        "industry": data.get("sicDescription"),
+    }
+
+
+def add_prices(row):
+    try:
+        facts = price_facts(launch_providers.get_history(row["symbol"]), row)
+    except (ValueError, KeyError, TypeError):
+        facts = {}
+    return {k: _round(v) for k, v in {**row, **facts}.items() if k != "shares"}
+
+
+def fetch(criteria, today=None, transport=None):
+    year, quarter = periods(today or datetime.now(timezone.utc).date())
+    with sec_client(transport) as client, ThreadPoolExecutor(WORKERS) as pool:
+        frames = load_frames(client, pool, year, quarter)
         passed, universe = select(frames, year, quarter, criteria)
-
-        def profile(row):
-            data = _get(client, f"/submissions/CIK{row['cik']:010d}.json", True) or {}
-            # Common shares only: "-P" and similar suffixes are preferred shares or warrants.
-            listings = [
-                (t, e)
-                for t, e in zip(data.get("tickers") or [], data.get("exchanges") or [])
-                if e in EXCHANGES and re.fullmatch(r"[A-Z]{1,5}(-[ABC])?", t or "")
-            ]
-            sic = str(data.get("sic") or "")
-            # Banks, insurers, funds and property companies report revenue differently.
-            if not listings or not sic or 6000 <= int(sic) <= 6799:
-                return None
-            state = str(data.get("stateOfIncorporation") or "")
-            return {
-                **row,
-                # Foreign companies often trade as depositary shares, each worth several
-                # reported shares, so their share count cannot be matched to the price.
-                "shares": row["shares"] if re.fullmatch("[A-Z]{2}", state) else None,
-                "symbol": listings[0][0],
-                "exchange": listings[0][1],
-                "industry": data.get("sicDescription"),
-            }
-
-        def priced(row):
-            try:
-                facts = price_facts(launch_providers.get_history(row["symbol"]), row)
-            except (ValueError, KeyError, TypeError):
-                facts = {}
-            return {k: _round(v) for k, v in {**row, **facts}.items() if k != "shares"}
-
         rows = []
         for start in range(0, min(len(passed), LOOKUPS), LIMIT):
             if len(rows) >= LIMIT:
                 break
             batch = passed[start : min(start + LIMIT, LOOKUPS)]
-            rows += [r for r in pool.map(profile, batch) if r]
-        rows = list(pool.map(priced, rows[:LIMIT]))
+            rows += [r for r in pool.map(lambda r: add_profile(client, r), batch) if r]
+        rows = list(pool.map(add_prices, rows[:LIMIT]))
     return {
         "companies_checked": universe,
         "companies_passed": len(passed),
         "fiscal_year": year,
-        "quarter": f"{y}Q{q}",
+        "quarter": "{}Q{}".format(*quarter),
         "rows": rows,
         "source": "SEC XBRL frames and submissions; prices from the market data provider",
     }

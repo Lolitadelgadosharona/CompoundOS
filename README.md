@@ -130,6 +130,14 @@ While notifications are on, the worker also refreshes prices and records net wor
 limit is therefore noticed the same day. The fall is measured on everything you recorded,
 cash included, from its highest daily value. Quiet hours delay an alert.
 
+### Daily scan of US stocks
+
+With notifications on, a goal and Claude connected, the worker looks through US-listed
+companies once after each trading day and asks Claude to study up to 10 of them. Results are
+on the `/ideas` page, and a notification follows when Claude recommends a company. The trend
+rules are arithmetic on past prices and have not been shown to predict anything. Banks,
+insurers, property companies, companies without profit and most foreign ones are left out.
+
 ### Rebalancing and growth ideas
 
 The `/ideas` page does two calculations. Neither uses AI or places orders.

@@ -96,6 +96,10 @@ NOTIFICATION_TEMPLATES: dict[str, dict[str, dict[str, str]]] = {
             "title": "Portfolio data problem",
             "body": "Portfolio data is not up to date. Open Goals in CompoundOS.",
         },
+        "opportunity": {
+            "title": "New idea to consider",
+            "body": "Claude recommends a company from today's scan. Open Ideas in CompoundOS.",
+        },
     },
 }
 
@@ -146,6 +150,10 @@ CHINESE = {
     "Portfolio data problem": "数据问题",
     "Portfolio data is not up to date. Open Goals in CompoundOS.": (
         "投资组合数据不是最新的，请打开 CompoundOS 的“目标”页查看。"
+    ),
+    "New idea to consider": "发现新机会",
+    "Claude recommends a company from today's scan. Open Ideas in CompoundOS.": (
+        "今天的扫描中有 Claude 推荐的公司，请打开 CompoundOS 的“建议”页查看。"
     ),
     "Test: portfolio alerts will look like this.": (
         "测试：投资组合提醒会以这种形式显示。"

@@ -10,6 +10,8 @@ const PLAN = { AGREE: "Claude agrees with this plan", CAUTION: "Claude advises c
 const OPTION = { A: "Claude prefers option A.", B: "Claude prefers option B.", NONE: "Claude prefers neither option." };
 const ROLE = { CORE: "Long-term core", GROWTH: "Growth, higher risk", DEFENSIVE: "Defensive" };
 const CONFIDENCE = { LOW: "Low confidence", MEDIUM: "Medium confidence", HIGH: "High confidence" };
+const HORIZON = { LONG_TERM: "Could be held for years", TREND: "Depends on the recent trend", NONE: "" };
+const SIGNAL = { NEW_UPTREND: "Uptrend just started", NEW_HIGH: "First one-year high in two months", UPTREND: "In an uptrend", NONE: "No uptrend" };
 const DAY = { CALM: "Nothing needs you today", LOOK: "Worth a look", ACT: "Needs your decision" };
 const SIGN = { RECOMMEND: "✓", WATCH: "–", REJECT: "✕", AGREE: "✓", CAUTION: "!", DISAGREE: "✕", CALM: "✓", LOOK: "–", ACT: "!" };
 
@@ -94,7 +96,15 @@ function Card({ item, facts, link }: { item: ReviewItem; facts?: Facts; link: bo
         </strong>
         <span>{ROLE[item.role]}</span>
         <span>{CONFIDENCE[item.confidence]}</span>
+        {item.horizon && item.horizon !== "NONE" && <span>{HORIZON[item.horizon]}</span>}
       </p>
+      {facts?.trend && (
+        <p className="review-meta">
+          <span>{SIGNAL[facts.trend.signal]}</span> · <span>Change over 6 months</span>{" "}
+          {percent(String(facts.trend.six_month_change_pct))} · <span>Below its one-year high</span>{" "}
+          {percent(String(facts.trend.below_year_high_pct))}
+        </p>
+      )}
       {link && facts && (
         <p className="review-meta">
           <span>
@@ -122,6 +132,13 @@ function Picks({ review, single }: { review: Review; single: boolean }) {
   return (
     <>
       <p translate="no">{summary}</p>
+      {review.sent.scan && (
+        <p className="review-meta">
+          {review.sent.scan.companies_checked.toLocaleString(locale())} US companies checked,{" "}
+          {review.sent.scan.companies_passed.toLocaleString(locale())} passed on growth and profit,{" "}
+          {review.sent.scan.new_trends.toLocaleString(locale())} of them with a new trend.
+        </p>
+      )}
       {review.sent.note && <p className="notice notice-warning">{review.sent.note}</p>}
       {recommended.length ? (
         <div className="review-cards">
@@ -222,6 +239,8 @@ const SENT: Record<Kind, string> = {
     "Sent to Claude: this stock or fund with its price facts, your years to the goal, planned return, accepted fall and exploratory limit. No amounts, accounts or holdings.",
   REBALANCE:
     "Sent to Claude: the symbols you hold or target, their shares in percent, the plan and its warnings, and your goal in years and percent. No amounts or account names.",
+  SCAN:
+    "Sent to Claude: the candidates with prices, trends and filing figures, your years to the goal, planned return, accepted fall and exploratory limit. No amounts, accounts or holdings.",
   DAILY:
     "Sent to Claude: your holdings and cash in percent, their recent price moves, progress to your goal and the alerts. No amounts or account names.",
 };
@@ -229,6 +248,7 @@ const BUTTON: Record<Kind, string> = {
   RECOMMENDATIONS: "Find candidates and ask Claude",
   INSTRUMENT: "Ask Claude to review it",
   REBALANCE: "Ask Claude to review the plan",
+  SCAN: "Scan US companies now",
   DAILY: "Ask Claude to check today",
 };
 

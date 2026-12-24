@@ -412,6 +412,23 @@ export default function IdeasClient() {
         decide, and CompoundOS places no orders.
       </p>
       <section className="panel">
+        <h2>Daily scan of US stocks</h2>
+        <p>
+          After each US trading day CompoundOS checks the companies that file
+          with the SEC for growth and profit, then looks for a trend that has
+          just started or strong long-term growth. Claude studies up to 10 of
+          them, and the S&amp;P 500 and Nasdaq-100 funds. You get a
+          notification when it recommends a company.
+        </p>
+        <p>
+          Nobody can know in advance which shares will rise. Many trends fail,
+          and single companies can fall by half or more. Banks, insurers,
+          property companies, companies without profit and most foreign
+          companies are left out.
+        </p>
+        <ClaudeReview kind="SCAN" />
+      </section>
+      <section className="panel">
         <h2>Recommended stocks and funds</h2>
         <p>
           The candidates are index funds for the US, Hong Kong, mainland China

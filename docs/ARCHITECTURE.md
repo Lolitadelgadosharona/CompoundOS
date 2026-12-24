@@ -433,7 +433,8 @@ Deterministic extraction from CompoundOS entities (Slice A, used by Slice B):
 
 `AIModelProvider` interface with one real adapter, Claude (`services/claude_client.py`).
 Recommendation, instrument and rebalancing reviews use the same client
-(`services/advice.py`) and are stored in `claude_reviews`.
+(`services/advice.py`) and are stored in `claude_reviews`. The daily scan of US companies
+(`services/market_scan.py`) is one of them, started by the worker after each trading day.
 It starts Claude Code on this computer with the Owner's Claude plan; API keys are never
 passed on. Not signed in means no review.
 No plaintext config files.  FakeProvider for deterministic testing — no live LLM calls in CI.

@@ -15,7 +15,7 @@ const SAME = new Set(
     "X-API-Key Content-Type Input AbortError DecisionApiError AutomationApiError AutomationNetworkError " +
     "CommitteeApiError CommitteeNetworkError GuardianApiError GuardianNetworkError HealthError PolicyApiError " +
     "PolicyNetworkError PortfolioApiError PortfolioNetworkError COMPLETE INCOMPLETE IN_RANGE English " +
-    "RECOMMENDATIONS INSTRUMENT REBALANCE RECOMMEND RUNNING FAILED Escape Enter ArrowDown ArrowUp DAILY DONE sv-SE").split(" "),
+    "RECOMMENDATIONS INSTRUMENT REBALANCE RECOMMEND RUNNING FAILED Escape Enter ArrowDown ArrowUp DAILY DONE SCAN LONG_TERM TREND NONE NEW_UPTREND NEW_HIGH UPTREND sv-SE").split(" "),
 );
 const pages = () =>
   [...readdirSync(join(ROOT, "app"), { recursive: true }).map((f) => `app/${f}`),

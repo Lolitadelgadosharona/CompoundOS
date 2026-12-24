@@ -375,6 +375,7 @@ class OrchestrationWorker:
         if time.monotonic() < self._next_alert_check:
             return
         self._next_alert_check = time.monotonic() + ALERT_CHECK_SECONDS
+        from apps.api.services.advice import scan_if_due
         from apps.api.services.portfolio_alerts import notify, watch
 
         with self._session_factory() as session:
@@ -389,6 +390,7 @@ class OrchestrationWorker:
                         session.rollback()
                         logger.exception("Net worth refresh failed")
                     notify(session, hid)
+                    scan_if_due(session, hid)
             except Exception:
                 session.rollback()
                 logger.exception("Portfolio alert check failed")

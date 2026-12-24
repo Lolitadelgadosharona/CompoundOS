@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 pytestmark = pytest.mark.postgres
 
-HEAD_REVISION = "0044_runs_idempotency_repair"
+HEAD_REVISION = "0045_market_scan"
 
 
 def _now() -> datetime:

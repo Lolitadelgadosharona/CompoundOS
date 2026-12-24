@@ -190,6 +190,20 @@ class YahooPublicProvider:
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise InstrumentUnavailable("Price history unavailable") from exc
 
+    def closes(self, provider_ids):
+        """A year of daily closes for up to 20 symbols. Unknown symbols are left out."""
+        for pid in provider_ids:
+            normalize_symbol(pid)
+        data = self._get(
+            "/v8/finance/spark",
+            {"symbols": ",".join(provider_ids), "range": "1y", "interval": "1d"},
+        )
+        return {
+            pid: [float(c) for c in data[pid].get("close") or [] if c]
+            for pid in provider_ids
+            if isinstance(data.get(pid), dict)
+        }
+
     def fx(self, base, quote):
         if (
             not re.fullmatch("[A-Z]{3}", base)
@@ -254,6 +268,13 @@ def get_history(provider_id):
     if not hasattr(provider, "history"):
         raise InstrumentUnavailable("Price history unavailable")
     return provider.history(provider_id)
+
+
+def get_closes(provider_ids):
+    provider = get_market_provider()
+    if not hasattr(provider, "closes"):
+        raise InstrumentUnavailable("Price history unavailable")
+    return provider.closes(provider_ids)
 
 
 def get_fx_provider():

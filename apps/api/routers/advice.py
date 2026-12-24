@@ -13,7 +13,7 @@ from apps.api.services import advice, instrument_search
 from apps.api.services.instrument_resolver import normalize_symbol
 
 router = APIRouter(prefix="/api/advice", tags=["advice"])
-Kind = Literal["RECOMMENDATIONS", "INSTRUMENT", "REBALANCE", "DAILY"]
+Kind = Literal["RECOMMENDATIONS", "INSTRUMENT", "REBALANCE", "DAILY", "SCAN"]
 
 
 class ReviewRequest(BaseModel):
