@@ -2,6 +2,8 @@
 
 ## Falls noticed during the trading day (2026-12-23)
 
+- Fixed: scheduled jobs could not start in a database created by an early version, because
+  `runs.idempotency_key` was missing. Migration 0044 adds it and changes nothing elsewhere.
 - With notifications on, a goal and holdings, prices are refreshed and net worth is
   recorded every 15 minutes during US trading hours. Before, a fall was noticed only after
   the daily record. Alerts are checked every 15 minutes instead of 30. Limits are unchanged.
