@@ -95,6 +95,8 @@ def test_growth_rules():
     assert passes(frames(cash=-1)) == []
     assert passes(frames(income=-5)) == []
     assert len(passes(frames(income=-5), require_profit=False)) == 1
+    # A filing in the wrong unit must not look like a margin of zero.
+    assert passes(frames(income=0.0001))[0]["net_margin_pct"] is None
     # A changed fiscal year would compare periods of different length.
     assert passes(frames(previous_end="2024-06-30")) == []
     missing = frames()

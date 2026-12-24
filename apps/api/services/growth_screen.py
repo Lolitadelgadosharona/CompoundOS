@@ -135,6 +135,7 @@ def select(frames, year, quarter, criteria):
             or (criteria["require_profit"] and income["val"] <= 0)
         ):
             continue
+        margin = D(income["val"]) / revenue[0] * 100
         shares = None
         for keys in quarters:
             shares = shares or frames.get(
@@ -150,7 +151,8 @@ def select(frames, year, quarter, criteria):
                 "previous_growth_pct": annual[1],
                 "quarter_growth_pct": recent[0],
                 "quarter_end": row["end"],
-                "net_margin_pct": D(income["val"]) / revenue[0] * 100,
+                # A filing in the wrong unit gives almost nothing; unknown is honest then.
+                "net_margin_pct": margin if abs(margin) >= D("0.05") else None,
                 "operating_cash_flow": D(cash["val"]),
                 "slowest_growth_pct": min(*annual, recent[0]),
                 "shares": shares and {"val": D(shares["val"]), "end": shares["end"]},

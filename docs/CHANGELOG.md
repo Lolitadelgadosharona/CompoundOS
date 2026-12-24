@@ -12,7 +12,7 @@
   without a page Claude really read is never recommended. No order capability.
 - A company shown to Claude is left out of the scan for 14 days.
 - Reviews now know that the Owner prefers the S&P 500 and Nasdaq-100.
-- Fixed: a price-to-sales ratio is no longer shown when a filing gives shares in thousands.
+- Fixed: price-to-sales and net margin are no longer shown when a filing uses the wrong unit.
 
 ## Falls noticed during the trading day (2026-12-23)
 

@@ -52,7 +52,7 @@ export type Growth = {
       previous_growth_pct: string;
       quarter_growth_pct: string;
       quarter_end: string;
-      net_margin_pct: string;
+      net_margin_pct: string | null;
       price_to_sales?: string;
       year_change_pct?: string | null;
       largest_fall_pct?: string;
