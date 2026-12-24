@@ -124,6 +124,28 @@ class TestPolicySetupEndpoint:
         assert body["status"] == "published"
         assert body["version_number"] >= 1
 
+    def test_limits_reach_the_checks_and_the_reviews(self, api_client, db_session):
+        from apps.api.models import InvestmentPolicyVersion
+        from apps.api.services.advice import _context
+        from apps.api.services.guardian_intelligence import _load_policy_rule_threshold
+        from apps.api.services.launch_investment import policy_inputs
+
+        hh = _setup_household(db_session)
+        for limit in (10, 12):  # the second save replaces the first
+            payload = {**_setup_payload(), "max_single_position_pct": limit, "min_cash_pct": 0}
+            assert api_client.post("/api/policies/setup", json=payload).status_code == 201
+            db_session.expire_all()
+            version = (
+                db_session.query(InvestmentPolicyVersion).filter_by(status="published").one()
+            )
+            rule = "max_single_position_pct"
+            assert _load_policy_rule_threshold(db_session, str(version.id), rule) == limit
+            thresholds, _, blockers = policy_inputs(db_session, version)
+            assert thresholds[rule] == limit and thresholds["min_cash_reserve_pct"] == 0
+            assert not [b for b in blockers if "LEGACY" in b]
+            assert _context(db_session, hh)["max_single_holding_pct"] == str(limit)
+            db_session.commit()
+
     def test_published_policy_appears_in_readiness(self, api_client, db_session):
         _setup_household(db_session)
         api_client.post("/api/policies/setup", json=_setup_payload())

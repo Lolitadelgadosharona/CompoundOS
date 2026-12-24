@@ -234,13 +234,13 @@ function Day({ result }: { result: DayReview }) {
 
 const SENT: Record<Kind, string> = {
   RECOMMENDATIONS:
-    "Sent to Claude: the candidate list with prices and filing figures, your years to the goal, planned return, accepted fall and exploratory limit. No amounts, accounts or holdings.",
+    "Sent to Claude: the candidate list with prices and filing figures, your years to the goal, planned return, accepted fall and policy limits. No amounts, accounts or holdings.",
   INSTRUMENT:
-    "Sent to Claude: this stock or fund with its price facts, your years to the goal, planned return, accepted fall and exploratory limit. No amounts, accounts or holdings.",
+    "Sent to Claude: this stock or fund with its price facts, your years to the goal, planned return, accepted fall and policy limits. No amounts, accounts or holdings.",
   REBALANCE:
     "Sent to Claude: the symbols you hold or target, their shares in percent, the plan and its warnings, and your goal in years and percent. No amounts or account names.",
   SCAN:
-    "Sent to Claude: the candidates with prices, trends and filing figures, your years to the goal, planned return, accepted fall and exploratory limit. No amounts, accounts or holdings.",
+    "Sent to Claude: the candidates with prices, trends and filing figures, your years to the goal, planned return, accepted fall and policy limits. No amounts, accounts or holdings.",
   DAILY:
     "Sent to Claude: your holdings and cash in percent, their recent price moves, progress to your goal and the alerts. No amounts or account names.",
 };

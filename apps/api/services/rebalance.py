@@ -139,9 +139,13 @@ def rebalance(session, hid, band=D(5), now=None):
 
 def exploration_limit(session, hid):
     """The Owner's published cap on exploratory money, if there is one."""
+    return policy_limit(session, hid, "exploration_capital_limit")
+
+
+def policy_limit(session, hid, rule_type):
     try:
         thresholds, _, _ = policy_inputs(session, policy(session, hid))
     except ValueError:
         return None
-    value = thresholds.get("exploration_capital_limit")
+    value = thresholds.get(rule_type)
     return str(value) if value is not None else None

@@ -1,5 +1,21 @@
 # Changelog
 
+## Sharp falls in one holding (2026-12-23)
+
+- New alert: something held fell 15% or more in one day, or is 15% or more below its highest
+  close of the last 5 trading days. Prices are checked about every 15 minutes during US
+  trading and every 2 hours otherwise, while the app runs and notifications are on
+  (migration 0046). A further 15% is announced again.
+- Claude's reviews no longer hold a past fall of more than 15% against a stock or fund. The
+  15% is the Owner's alert line after buying, not a filter.
+- The alert for a 15% fall of the whole portfolio is unchanged.
+
+## Policy limits take effect (2026-12-23)
+
+- Fixed: `POST /api/policies/setup` kept the single-holding and cash limits only in the notes,
+  so alerts used the default of 20%. They are now saved as policy rules, which the checks read.
+- Claude's reviews are told the largest share one stock or fund may have.
+
 ## Daily scan of US stocks (2026-12-23)
 
 - After each US trading day the worker checks every company that files with the SEC

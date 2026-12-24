@@ -52,6 +52,7 @@ def test_empty_household_reports_every_check_as_not_run(db_session, setup):  # n
     result = current(db_session, hid)
     assert result["active"] == []
     assert {n["kind"] for n in result["not_checked"]} == {
+        "fall",
         "concentration",
         "drift",
         "drawdown",
@@ -293,3 +294,69 @@ def test_failed_refresh_does_not_stop_alerts(db_session, setup, monkeypatch):  #
     worker._check_portfolio_alerts()
     worker._engine.dispose()
     assert seen == [hid]
+
+
+def prices(*closes, now=NOON):
+    days = [now - timedelta(days=len(closes) - 1 - i) for i in range(len(closes))]
+    return {
+        "price": closes[-1],
+        "as_of": now,
+        "times": [d.timestamp() for d in days],
+        "closes": list(closes),
+    }
+
+
+@pytest.mark.parametrize(
+    ("closes", "day", "week"),
+    [
+        ((100, 100, 85), "15.0", "15.0"),
+        ((100, 95, 90, 84), "6.7", "16.0"),
+        ((200, 100, 100, 100, 100, 100, 99), "1.0", "1.0"),  # the high is over a week ago
+        ((100, None, 110), "-10.0", "-10.0"),
+    ],
+)
+def test_recent_fall(monkeypatch, closes, day, week):
+    monkeypatch.setattr(alerts.launch_providers, "get_history", lambda _: prices(*closes))
+    assert alerts.recent_fall("ZZA", NOON) == {"day": day, "week": week}
+    assert alerts.recent_fall("ZZA", NOON + timedelta(days=5)) is None
+
+
+@pytest.mark.postgres
+def test_sharp_fall_of_a_holding_is_announced(db_session, setup, monkeypatch):  # noqa: F811
+    hid, _, _, _ = setup
+    shown = {"ZZA": (100, 100, 84.9), "ZZB": (100, 100, 85.2)}
+
+    def get_history(symbol):
+        if symbol not in shown:
+            raise ValueError("synthetic")
+        return prices(*shown[symbol])
+
+    monkeypatch.setattr(alerts.launch_providers, "get_history", get_history)
+    assert not alerts.check_falls(db_session, hid, NOON)  # notifications are off
+    alerts.set_notifications(db_session, True, "UTC")
+    assert not alerts.check_falls(db_session, hid, NOON)  # nothing held
+    hold(db_session, hid, holding("ZZA"), holding("ZZB"), holding("ZZC"))
+    assert "fall" in {n["kind"] for n in current(db_session, hid, NOON)["not_checked"]}
+    assert alerts.check_falls(db_session, hid, NOON)
+    assert not alerts.check_falls(db_session, hid, NOON + timedelta(minutes=5))
+
+    result = current(db_session, hid, NOON)
+    assert [a["detail"] for a in result["active"] if a["kind"] == "fall"] == [
+        "ZZA fell 15.1% in one day."
+    ]
+    assert {"kind": "fall", "reason": "No recent price for ZZC."} in result["not_checked"]
+
+    sent = []
+
+    def notify(at):
+        return alerts.notify(db_session, hid, at, lambda *m: sent.append(m))
+
+    assert "fall" in notify(NOON)
+    assert "ZZA" not in str(sent)
+    assert "fall" not in notify(NOON + timedelta(minutes=15))
+    shown["ZZA"] = (100, 100, 69)
+    assert alerts.check_falls(db_session, hid, NOON + timedelta(hours=3))
+    assert "fall" in notify(NOON + timedelta(hours=3))  # twice as deep is news
+    shown["ZZA"] = (100, 100, 99)
+    assert alerts.check_falls(db_session, hid, NOON + timedelta(hours=6))
+    assert "fall" not in kinds(current(db_session, hid, NOON + timedelta(hours=6)))

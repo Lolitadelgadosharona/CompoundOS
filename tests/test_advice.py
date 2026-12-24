@@ -254,6 +254,7 @@ def test_recommendation_review(api_client, db_session, setup, connected, monkeyp
         "planning_return_pct",
         "max_accepted_fall_pct",
         "max_exploratory_pct",
+        "max_single_holding_pct",
     }
 
     # A later failure is shown, and the finished review stays.

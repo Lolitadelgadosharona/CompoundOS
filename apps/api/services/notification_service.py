@@ -84,6 +84,10 @@ NOTIFICATION_TEMPLATES: dict[str, dict[str, dict[str, str]]] = {
             "title": "Portfolio alert",
             "body": "Your mix is outside its target range. Open Goals in CompoundOS.",
         },
+        "fall": {
+            "title": "A holding fell sharply",
+            "body": "Something you hold fell 15% or more within a week. Open Goals in CompoundOS.",
+        },
         "drawdown": {
             "title": "Portfolio alert",
             "body": "The fall is larger than you said you can accept. Open Goals in CompoundOS.",
@@ -142,6 +146,10 @@ CHINESE = {
     ),
     "The fall is larger than you said you can accept. Open Goals in CompoundOS.": (
         "跌幅超过你能接受的上限，请打开 CompoundOS 的“目标”页查看。"
+    ),
+    "A holding fell sharply": "有持仓大跌",
+    "Something you hold fell 15% or more within a week. Open Goals in CompoundOS.": (
+        "你持有的一只股票或基金单日或一周内跌了 15% 以上，请打开 CompoundOS 的“目标”页查看。"
     ),
     "Goal alert": "目标提醒",
     "You are behind your goal. Open Goals in CompoundOS.": (

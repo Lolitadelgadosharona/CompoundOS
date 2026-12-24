@@ -517,6 +517,24 @@ def read_policy_audit_events(session: Session, limit: int) -> list[AuditEvent]:
     )
 
 
+def _set_draft_limits(session, draft_id, limits):
+    """Checks read `policy_rules`, not the notes, so a limit must be a rule to count."""
+    rows = {
+        row.rule_type: row
+        for row in session.query(PolicyRule).filter(PolicyRule.draft_id == draft_id)
+    }
+    for order, (rule_type, value) in enumerate(limits.items(), start=len(rows)):
+        row = rows.get(rule_type)
+        if row is None:
+            session.add(PolicyRule(
+                draft_id=draft_id, rule_type=rule_type, rule_value=str(value),
+                severity="warning", enabled=True, sort_order=order,
+            ))
+        elif not row.enabled or row.rule_value != str(value):
+            row.rule_value, row.enabled = str(value), True
+    session.flush()
+
+
 def setup_personal_policy(
     session: Session, payload: PersonalPolicySetupRequest
 ) -> InvestmentPolicyVersion:
@@ -561,6 +579,11 @@ def setup_personal_policy(
         draft.updated_at = now
         policy.updated_at = now
         session.flush()
+
+        _set_draft_limits(session, draft.id, {
+            "max_single_position_pct": payload.max_single_position_pct,
+            "min_cash_reserve_pct": payload.min_cash_pct,
+        })
 
         # Default allocation: equities + cash derived from min_cash_pct.
         allocation_items = [{

@@ -254,7 +254,7 @@ def test_migration_contains_only_approved_product_tables(postgres_engine) -> Non
         "decision_research_sources",
         "ibkr_read_connections", "ibkr_read_sync_runs",
         "wealth_goals", "net_worth_snapshots", "external_cash_flows",
-        "broker_sync_runs", "growth_screens", "claude_reviews",
+        "broker_sync_runs", "growth_screens", "claude_reviews", "holding_price_checks",
         "audit_events",
         "household_profiles",
         "investment_policies",

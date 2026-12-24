@@ -32,7 +32,7 @@ from apps.api.services.claude_client import ClaudeUnavailable
 from apps.api.services.instrument_resolver import normalize_symbol
 from apps.api.services.launch_investment import audit, encoded, lock_household
 from apps.api.services.overview import overview
-from apps.api.services.rebalance import exploration_limit, rebalance
+from apps.api.services.rebalance import exploration_limit, policy_limit, rebalance
 from apps.api.services.valuation import require_ai_allowed
 
 D = Decimal
@@ -96,8 +96,12 @@ on in `sources` as exact URLs. If something important could not be checked, say 
 - Before you rely on an event that may have moved on, such as a late report, an \
 investigation, a vote or a takeover, search for its latest status and give that with its date.
 - Past growth and past returns do not show future returns. Never promise or imply a return.
-- `max_accepted_fall_pct` is the largest fall the owner accepts for all their money, and \
-`max_exploratory_pct` the largest share for single growth companies. Null means not set.
+- `max_accepted_fall_pct` is only the owner's alert line after buying. It is not a filter: \
+never reject, downgrade or limit a stock or fund because its price once fell more than that. \
+Large past falls are ordinary for shares; name them as a risk and judge the future case.
+- `max_exploratory_pct` is the largest share for single growth companies. \
+`max_single_holding_pct` is the most any one stock or fund, index funds included, may be of \
+the holdings; never suggest more. Null means not set.
 - `focus` is what the owner prefers. Give it weight, but say so when it adds risk or overlap.
 - Write all prose in Simplified Chinese, in short plain sentences a non-expert understands."""
 
@@ -236,6 +240,7 @@ def _context(session, hid):
         "planning_return_pct": str(goal["planning_return_pct"]) if goal else None,
         "max_accepted_fall_pct": str(goal["max_drawdown_pct"]) if goal else None,
         "max_exploratory_pct": exploration_limit(session, hid),
+        "max_single_holding_pct": policy_limit(session, hid, "max_single_position_pct"),
     }
 
 

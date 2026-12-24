@@ -14,6 +14,7 @@ export type Alerts = {
 const KIND: Record<string, string> = {
   concentration: "Too much in one holding",
   drift: "Mix outside its target range",
+  fall: "Sharp fall in one holding",
   drawdown: "Fall from the peak",
   goal: "Goal pace",
   data: "Data problem",

@@ -1,14 +1,17 @@
 """Portfolio alerts against limits the Owner already set. No trades or recommendations.
 
-Limits come from the published Investment Policy and the wealth goal; this module
-defines none of its own. A check that cannot run is reported as not checked, so
+Limits come from the published Investment Policy and the wealth goal, and the Owner set
+HOLDING_FALL for a sharp fall in one holding. A check that cannot run is reported as not checked, so
 silence never means "fine" by accident.
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -16,6 +19,7 @@ from sqlalchemy import text
 
 from apps.api.models import NotificationEvent, NotificationPreferences
 from apps.api.services import guardian_intelligence as gi
+from apps.api.services import launch_providers
 from apps.api.services import notification_service as ns
 from apps.api.services import wealth_goals as goals
 from apps.api.services.effective_policy import bucket_findings, published_buckets
@@ -27,6 +31,10 @@ REMIND_AFTER = timedelta(days=7)
 RETRY_AFTER = timedelta(hours=6)
 IDEA_AGE = timedelta(days=3)
 WATCH_EVERY = timedelta(minutes=14)  # a little under the worker's 15 minute check
+# Owner, 2026-12-23: tell me when something I hold falls this much in a day or within a week.
+HOLDING_FALL = Decimal(15)
+FALL_EVERY = timedelta(hours=2)  # outside US trading hours
+FALL_AGE = timedelta(days=4)  # older prices or checks say nothing about now
 # Must match ck_accounts_capital_bucket.
 PURPOSES = ("CORE", "EXPLORATION", "CASH_RESERVE", "RETIREMENT", "OTHER")
 
@@ -95,9 +103,102 @@ def _allocation(session, hid, now, active, skipped):
     return bool(buckets)
 
 
+def _held(session, hid):
+    return (
+        session.execute(
+            text(
+                "SELECT DISTINCT s.id,s.symbol FROM positions p JOIN assets s ON s.id=p.asset_id "
+                "JOIN accounts a ON a.id=p.account_id JOIN portfolios f ON f.id=a.portfolio_id "
+                "WHERE f.household_id=:h AND p.is_latest AND p.quantity<>0 "
+                "AND s.asset_type<>'CASH' ORDER BY s.symbol"
+            ),
+            {"h": hid},
+        )
+        .mappings()
+        .all()
+    )
+
+
+def recent_fall(symbol, now):
+    """Fall since the last close and since the highest close of the last 5 trading days."""
+    try:
+        history = launch_providers.get_history(symbol)
+        price, as_of = Decimal(str(history["price"])), history["as_of"]
+        before = [
+            Decimal(str(c))
+            for t, c in zip(history["times"], history["closes"])
+            if c and datetime.fromtimestamp(t, timezone.utc).date() < as_of.date()
+        ][-5:]
+        if not before or price <= 0 or now - as_of > FALL_AGE:
+            return None
+        day, week = ((1 - price / c) * 100 for c in (before[-1], max(before)))
+        return {"day": str(round(day, 1)), "week": str(round(week, 1))}
+    except (ValueError, KeyError, TypeError, ArithmeticError):
+        return None
+
+
+def check_falls(session, hid, now=None):
+    """Look up how far each holding fell. Runs often during US trading, less otherwise."""
+    now = now or datetime.now(timezone.utc)
+    if not _allowed(session.query(NotificationPreferences).first()):
+        return False
+    held = _held(session, hid)
+    last = session.execute(
+        text("SELECT checked_at FROM holding_price_checks WHERE household_id=:h"), {"h": hid}
+    ).scalar()
+    every = WATCH_EVERY if _us_market_open(now) else FALL_EVERY
+    if not held or (last and now - last < every):
+        return False
+    session.commit()  # no transaction stays open during the downloads
+    with ThreadPoolExecutor(5) as pool:
+        found = pool.map(lambda a: recent_fall(a["symbol"], now), held)
+        falls = {str(a["id"]): f for a, f in zip(held, found) if f}
+    session.execute(
+        text(
+            "INSERT INTO holding_price_checks(household_id,checked_at,falls) "
+            "VALUES(:h,:n,CAST(:f AS jsonb)) ON CONFLICT(household_id) "
+            "DO UPDATE SET checked_at=:n,falls=CAST(:f AS jsonb)"
+        ),
+        {"h": hid, "n": now, "f": json.dumps(falls)},
+    )
+    session.commit()
+    return True
+
+
+def _falls(session, hid, now, active, skipped):
+    held = _held(session, hid)
+    if not held:
+        skipped.append(("fall", "No holdings recorded."))
+        return
+    row = session.execute(
+        text("SELECT checked_at,falls FROM holding_price_checks WHERE household_id=:h"), {"h": hid}
+    ).one_or_none()
+    if not row or now - row.checked_at > FALL_AGE:
+        skipped.append(("fall", "Recent prices are not checked yet. This needs notifications on."))
+        return
+    missing = [a["symbol"] for a in held if str(a["id"]) not in row.falls]
+    if missing:
+        skipped.append(("fall", "No recent price for " + ", ".join(map(str, missing)) + "."))
+    for a in held:
+        fall = row.falls.get(str(a["id"]))
+        if not fall:
+            continue
+        day, week = Decimal(fall["day"]), Decimal(fall["week"])
+        if max(day, week) < HOLDING_FALL:
+            continue
+        detail = (
+            f"{a['symbol']} fell {day}% in one day."
+            if day >= HOLDING_FALL
+            else f"{a['symbol']} is {week}% below its highest close of the last week."
+        )
+        # Another 15% down is news again, even within the same week.
+        active.append(("fall", f"{a['id']}:{max(day, week) // HOLDING_FALL}", detail))
+
+
 def evaluate(session, hid, progress, now):
     """`progress` is wealth_goals.progress for the same household and time."""
     active, skipped = [], []
+    _falls(session, hid, now, active, skipped)
     uses_purposes = _allocation(session, hid, now, active, skipped)
     goal, latest, performance = (progress[k] for k in ("goal", "latest", "performance"))
     fresh = latest and now - datetime.fromisoformat(latest["as_of"]) <= goals.TRACKING_PRICE_AGE

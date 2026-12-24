@@ -376,7 +376,7 @@ class OrchestrationWorker:
             return
         self._next_alert_check = time.monotonic() + ALERT_CHECK_SECONDS
         from apps.api.services.advice import scan_if_due
-        from apps.api.services.portfolio_alerts import notify, watch
+        from apps.api.services.portfolio_alerts import check_falls, notify, watch
 
         with self._session_factory() as session:
             try:
@@ -389,6 +389,11 @@ class OrchestrationWorker:
                         # Older values can still raise an alert.
                         session.rollback()
                         logger.exception("Net worth refresh failed")
+                    try:
+                        check_falls(session, hid)
+                    except Exception:
+                        session.rollback()
+                        logger.exception("Price check of holdings failed")
                     notify(session, hid)
                     scan_if_due(session, hid)
             except Exception:

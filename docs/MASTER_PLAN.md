@@ -779,3 +779,6 @@ MC/optimizer后置。DeepSeek与生产market使用/留存授权未确认，不�
   overview and when a stock or fund is opened. No order capability.
 - 2026-12-23: Owner asked for a daily look through US stocks with a notification when Claude
   recommends one, focused on the S&P 500 and Nasdaq-100. It suggests; the Owner decides.
+- 2026-12-23: Owner set the largest share of any one stock or fund at 10% of holdings, and
+  asked for an alert when a holding falls 15% or more in a day or within a week. Past falls
+  do not exclude a candidate.
